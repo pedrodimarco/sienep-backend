@@ -1,0 +1,269 @@
+# SIENEP - Backend API (Seguimiento Integral de Estudiantes con Necesidades Educativas Personalizadas)
+
+Este es el repositorio del backend para el sistema **SIENEP** de la Universidad Tecnológica (UTEC). La API está desarrollada en Java con Spring Boot y utiliza PostgreSQL como motor de base de datos administrado a través de Docker.
+
+> [!NOTE]
+> Este es un proyecto académico desarrollado con fines educativos y de demostración. No está diseñado para su uso en producción. Todos los usuarios, credenciales y datos incluidos son ficticios.
+
+---
+
+## 📋 Requisitos Previos
+
+Antes de levantar la aplicación y la base de datos, asegúrate de tener instalado en tu sistema:
+
+*   **Java JDK 21** o superior.
+*   **Docker** y **Docker Compose**.
+*   Un gestor de base de datos compatible con PostgreSQL (como pgAdmin, DBeaver, o la pestaña Database de IntelliJ IDEA).
+*   **Maven** (opcional, ya que se incluye el wrapper `./mvnw` en el proyecto).
+
+---
+
+## 🛠️ Tecnologías y Dependencias Principales
+
+La aplicación está construida sobre las siguientes tecnologías:
+
+*   **Java 21** (Versión LTS del lenguaje).
+*   **Spring Boot 4.0.6**:
+    *   `spring-boot-starter-web`: Para el desarrollo de la API RESTful.
+    *   `spring-boot-starter-data-jpa`: Para la persistencia de datos mediante Hibernate/JPA.
+    *   `spring-boot-starter-security`: Seguridad (Spring Security + JWT).
+    *   `spring-boot-devtools`: Herramientas de desarrollo para recarga rápida en caliente (Hot Swap).
+*   **PostgreSQL Driver**: Driver JDBC oficial para la conexión con la base de datos Postgres.
+*   **JJWT (`io.jsonwebtoken`)**: Generación, firma y validación de tokens JWT para autenticación.
+*   **Project Lombok**: Biblioteca para reducir el código repetitivo (*boilerplate*) mediante anotaciones como `@Data`, `@Getter`, `@Setter`, etc.
+*   **MapStruct**: Mapeo automático entre entidades y DTOs.
+*   **AspectJ (`aspectjweaver`)**: Soporte para la auditoría con aspectos (`@Auditable`).
+*   **iTextPDF**: Generación de reportes en formato PDF (RF30).
+*   **Springdoc OpenAPI UI (Swagger)**: Para la generación y visualización interactiva de la documentación de la API en el navegador.
+
+---
+
+## 🗄️ Configuración y Despliegue de la Base de Datos (Docker)
+
+La base de datos se ejecuta de forma aislada dentro de un contenedor Docker mediante Docker Compose.
+
+### Estructura de Scripts SQL
+Los scripts de inicialización de la base de datos están organizados directamente en el directorio `./db`:
+*   **[db/01_init.sql](db/01_init.sql)**: Crea el esquema `proyecto` y el rol `sienep_user`.
+*   **[db/02_tables_creation.sql](db/02_tables_creation.sql)**: Crea las tablas del modelo (16 tablas: usuarios, estudiantes, catálogos, instancias, recordatorios, archivos, involucrados, rol/permiso, etc.).
+*   **[db/03_seed_data.sql](db/03_seed_data.sql)**: Carga datos iniciales (estudiantes de prueba).
+*   **[db/04_auditoria.sql](db/04_auditoria.sql)**: Tabla de auditoría/bitácora.
+*   **[db/05_roles_seed.sql](db/05_roles_seed.sql)**: Roles preexistentes (ADMIN, FUNCIONARIO, ESTUDIANTE).
+*   **[db/06_permisos_seed.sql](db/06_permisos_seed.sql)**: Permisos y mapeo Rol ↔ Permiso (idempotente).
+*   **[db/07_recordatorios.sql](db/07_recordatorios.sql)**: Recurrencia (`frecuencia`, `fecha_fin`) y tipo en los recordatorios.
+*   **[db/08_tipos_recordatorio.sql](db/08_tipos_recordatorio.sql)**: Tipos de recordatorio configurables (catálogo editable, RF38-RF40).
+*   **[db/10_rol_en_usuarios.sql](db/10_rol_en_usuarios.sql)**: El rol pasa a vivir en `usuarios` (en lugar de `estudiantes`).
+*   **[db/97_demo_reset.sql](db/97_demo_reset.sql)** y **[db/99_demo_seed.sql](db/99_demo_seed.sql)**: Reset total y datos de demostración (actores con contraseña conocida `Cambiar123`).
+
+Docker ejecutará estos scripts de forma alfabética al inicializar el contenedor gracias al montaje configurado en tu `docker-compose.yml`:
+```yaml
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db:/docker-entrypoint-initdb.d:ro
+```
+
+### 🚀 Levantar la Base de Datos
+Abre tu terminal en la raíz del proyecto y ejecuta el siguiente comando:
+```bash
+docker compose up -d
+```
+*(El parámetro `-d` levanta el contenedor en segundo plano).*
+
+### 🧹 Reiniciar la Base de Datos (Desde Cero)
+Si realizas modificaciones en los scripts de inicialización SQL dentro de `./db` y necesitas que Docker los vuelva a ejecutar desde cero limpiando los datos existentes:
+```bash
+docker compose down -v
+docker compose up -d
+```
+*(El flag `-v` destruye el volumen de datos de Postgres y fuerza la reinicialización completa al volver a subir).*
+
+### Datos de Conexión (Docker Host)
+*   **Host**: `localhost`
+*   **Puerto**: `5432` *(Mapeado a través de `docker-compose.yml`)*
+*   **Base de Datos**: `sienep`
+*   **Esquema**: `proyecto`
+
+---
+
+## ⚙️ Configuración de la Aplicación (`application.yml`)
+
+La sección `spring.datasource` de `src/main/resources/application.yml` ya está sincronizada con las configuraciones expuestas por Docker:
+
+```yaml
+server:
+  port: 8080
+spring:
+  datasource:
+    driver-class-name: org.postgresql.Driver
+    # Conectándose al puerto expuesto (5432) y apuntando al esquema 'proyecto'
+    url: jdbc:postgresql://localhost:5432/sienep?currentSchema=proyecto
+    username: sienep_user
+    password: admin
+  jpa:
+    hibernate:
+      # Exigencia académica del proyecto UTEC
+      ddl-auto: validate
+```
+
+### Variables de Entorno Opcionales
+*   `JWT_SECRET`: Clave de firma de los tokens JWT (por defecto `dev-secret-key-...`).
+*   `JWT_EXPIRATION_MINUTES`: Tiempo de expiración del token (por defecto `120`).
+*   `google.calendar.enabled`: Habilita la integración con Google Calendar (por defecto `false`).
+*   `app.notificaciones.enabled`: Habilita el envío real de notificaciones (por defecto `false`).
+
+---
+
+## 🏃 Cómo Ejecutar la Aplicación Backend
+
+Una vez que la base de datos en Docker esté en ejecución, puedes levantar la aplicación Java:
+
+1.  **Compilar y empaquetar el proyecto (con Maven Wrapper):**
+    ```bash
+    ./mvnw clean install
+    ```
+2.  **Iniciar la aplicación de Spring Boot:**
+    ```bash
+    ./mvnw spring-boot:run
+    ```
+
+La aplicación comenzará a ejecutarse en el puerto **`8080`**.
+
+---
+
+## 📖 Acceso a la Documentación (Swagger UI)
+
+Una vez que la aplicación backend esté corriendo, puedes acceder a la consola interactiva de **Swagger UI** desde tu navegador para probar todos los endpoints REST desarrollados:
+
+🔗 **[http://localhost:8080/swagger-ui/index.html](http://localhost:8080/swagger-ui/index.html)**
+
+Los controllers y DTOs están documentados con anotaciones `@Tag`, `@Operation` y `@ApiResponse`.
+
+---
+
+## 🔐 Autenticación
+
+La API usa **JWT Bearer tokens** y contraseñas cifradas con **BCrypt**. Excepto los endpoints públicos, todas las rutas exigen el header `Authorization: Bearer <token>`.
+
+*   **`POST /api/auth/v1/login`**: Inicia sesión con `email` + `password` y devuelve el token JWT.
+*   **`POST /api/auth/v1/logout`**: Revoca el token enviado en el header (blacklist), aunque no haya expirado.
+
+### Usuarios de Demostración (seed `99_demo_seed.sql`)
+| Rol | Email | Contraseña |
+|-----|-------|------------|
+| ADMIN | `admin@example.com` | `Cambiar123` |
+| FUNCIONARIO | `funcionario@example.com` | `Cambiar123` |
+| ESTUDIANTE | `estudiante@example.com` | `Cambiar123` |
+
+### Control de Acceso (RBAC)
+Roles definidos: **ADMIN**, **FUNCIONARIO** y **ESTUDIANTE**, con permisos configurables por rol. Resumen de reglas en `SecurityConfig`:
+
+| Recurso | Acceso |
+|---------|--------|
+| `/api/auth/v1/**`, Swagger | Público |
+| `/api/estudiante/v1/**` (GET) | ADMIN, FUNCIONARIO, ESTUDIANTE |
+| `/api/estudiante/v1/**` (POST/PUT/DELETE) | ADMIN, FUNCIONARIO |
+| `/api/instancia/v1/**` (GET) | ADMIN, FUNCIONARIO, ESTUDIANTE |
+| `/api/instancia/v1/**` (POST/PUT/DELETE) | ADMIN, FUNCIONARIO |
+| `/api/archivo/v1/**`, `/api/reporte/v1/**` | ADMIN, FUNCIONARIO |
+| Catálogos (`/api/rol`, `/api/carrera`, `/api/grupo`, `/api/categoria`, `/api/recordatorio`, `/api/tipo-recordatorio`, `/api/telefono`) | ADMIN, FUNCIONARIO |
+| `/api/auditoria/v1/**` | ADMIN |
+
+Además, `ControlAccesoSensible` **enmascara los datos sensibles** del estudiante (documentos, direcciones, etc.) según el rol del usuario autenticado.
+
+---
+
+## 🧩 Módulos y Endpoints Principales
+
+### Estudiantes (`/api/estudiante/v1`)
+| Método | Ruta | Acción |
+|--------|------|--------|
+| GET | `/api/estudiante/v1` | Listar estudiantes activos |
+| GET | `/api/estudiante/v1/buscar?q=` | Búsqueda por nombre/apellido/cédula |
+| GET | `/api/estudiante/v1/{id}` | Buscar por id |
+| GET | `/api/estudiante/v1/cedula/{cedula}` | Buscar por cédula |
+| POST | `/api/estudiante/v1` | Alta (con cifrado BCrypt de la contraseña) |
+| PUT | `/api/estudiante/v1/{id}` | Modificación |
+| DELETE | `/api/estudiante/v1/{id}` | Baja lógica (`activo=false`) |
+| POST | `/api/estudiante/v1/{id}/instancias` | Crear instancia desde la ficha del estudiante |
+
+### Archivos Adjuntos (`/api/archivo/v1`) — RF09
+CRUD de archivos adjuntos a la ficha del estudiante (informes médicos y otros documentos).
+
+### Instancias (`/api/instancia/v1`)
+| Método | Ruta | Acción |
+|--------|------|--------|
+| GET | `/api/instancia/v1` | Listar instancias |
+| GET | `/api/instancia/v1/{id}` | Buscar por id |
+| GET | `/api/instancia/v1/estudiante/{id}` | Instancias de un estudiante |
+| GET | `/api/instancia/v1/incidencias` | Incidencias |
+| POST | `/api/instancia/v1` | Crear instancia |
+| POST | `/api/instancia/v1/{id}/clonar` | Clonar instancia |
+| PUT | `/api/instancia/v1/{id}` | Modificación |
+| DELETE | `/api/instancia/v1/{id}` | Baja lógica |
+
+### Involucrados (`/api/involucrado/v1`)
+CRUD de involucrados en incidencias.
+
+### Recordatorios (`/api/recordatorio/v1`)
+| Método | Ruta | Acción |
+|--------|------|--------|
+| GET | `/api/recordatorio/v1` | Listar recordatorios |
+| POST | `/api/recordatorio/v1` | Crear recordatorio (con recurrencia y tipo) |
+| PUT | `/api/recordatorio/v1/{id}` | Modificación |
+| DELETE | `/api/recordatorio/v1/{id}` | Baja lógica |
+| POST | `/api/recordatorio/v1/{id}/instancia` | Generar instancia a partir de un recordatorio |
+
+### Tipos de Recordatorio (`/api/tipo-recordatorio/v1`) — RF38-RF40
+CRUD del catálogo editable de tipos de recordatorio.
+
+### Catálogos
+`/api/carrera/v1`, `/api/categoria/v1`, `/api/grupo/v1`, `/api/telefono/v1`, `/api/rol/v1`, `/api/permiso/v1`: CRUD de catálogos, con **administración de roles** y asignación de permisos (`PUT /api/rol/v1/{id}/permisos`).
+
+### Reportes (`/api/reporte/v1`) — RF30
+*   `GET /api/reporte/v1`: Reporte en JSON con métricas consolidadas de instancias, incidencias y recordatorios (filtros opcionales: `desde`, `hasta`, `idCarrera`, `idGrupo`, `idEstudiante`).
+*   `GET /api/reporte/v1/pdf`: El mismo reporte descargable en PDF.
+
+### Auditoría (`/api/auditoria/v1`)
+`GET /api/auditoria/v1`: Listado de la bitácora con **filtro por período** (`desde`/`hasta`). Los campos sensibles aparecen **enmascarados**. La auditoría se genera automáticamente vía AOP (`@Auditable`) en las operaciones de LOGIN, ALTA, MODIFICACIÓN y BAJA.
+
+---
+
+## ⚠️ Manejo de Errores
+
+`GlobalExceptionHandler` centraliza las respuestas de error (`ErrorResponse`) devolviendo códigos HTTP consistentes: **400** (validación), **401** (credenciales/token inválido), **403** (sin permisos), **404** (no encontrado) y **409** (conflictos como duplicados).
+
+---
+
+## ✅ Pruebas
+
+El proyecto incluye pruebas unitarias e integración (Mockito + Spring Boot Test) para controllers, services, seguridad (JWT, blacklist, acceso a datos sensibles) y exportación de reportes PDF. Ejecútalas con:
+
+```bash
+./mvnw test
+```
+
+---
+
+## 🗂️ Estructura del Proyecto
+
+```
+src/main/java/uy/topcat/pd_backend/
+├── annotation/       # Anotaciones de auditoría (@Auditable, @Operacion)
+├── config/           # Configuración (Security, OpenAPI, Scheduling, AuditAspect)
+├── controller/       # Endpoints REST
+├── dto/              # DTOs de entrada/salida
+├── exception/        # Excepciones y GlobalExceptionHandler
+├── mapper/           # Mappers MapStruct
+├── model/            # Entidades JPA
+├── repository/       # Repositorios Spring Data JPA
+├── security/         # JWT, filtros, blacklist y control de datos sensibles
+├── service/          # Lógica de negocio (incluye schedulers y exportación PDF)
+├── utils/            # Utilidades
+└── validation/       # Validaciones personalizadas (@ValidCI, @ValidAge)
+```
+
+---
+
+## Licencia
+
+Este proyecto académico no declara una licencia de uso o redistribución propia. La dependencia iText 5 se distribuye bajo los términos de la licencia AGPL v3.

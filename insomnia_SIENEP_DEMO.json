@@ -1,0 +1,681 @@
+{
+  "_type": "export",
+  "__export_format": 4,
+  "__export_source": "claude-code:sienep-demo",
+  "resources": [
+    {
+      "_id": "wrk_sienep_demo",
+      "_type": "workspace",
+      "parentId": null,
+      "name": "SIENEP — DEMO VIDEO (guion)",
+      "description": "Set de datos para el video. Correr de arriba hacia abajo.",
+      "scope": "collection"
+    },
+    {
+      "_id": "env_sienep_demo",
+      "_type": "environment",
+      "parentId": "wrk_sienep_demo",
+      "name": "DEMO localhost",
+      "data": {
+        "base_url": "http://localhost:8080",
+        "token_admin": "{% response 'body', 'req_login_admin', '$.token', 'never', 60 %}",
+        "token_func": "{% response 'body', 'req_login_func', '$.token', 'never', 60 %}",
+        "token_est": "{% response 'body', 'req_login_est', '$.token', 'never', 60 %}"
+      },
+      "dataPropertyOrder": {
+        "&": [
+          "base_url",
+          "token_admin",
+          "token_func",
+          "token_est"
+        ]
+      },
+      "metaSortKey": 1,
+      "isPrivate": false
+    },
+    {
+      "_id": "fld_demo_0",
+      "_type": "request_group",
+      "parentId": "wrk_sienep_demo",
+      "name": "0 · LOGIN (correr estos 3 primero)",
+      "metaSortKey": 1000
+    },
+    {
+      "_id": "req_login_admin",
+      "_type": "request",
+      "parentId": "fld_demo_0",
+      "name": "Login ADMIN",
+      "method": "POST",
+      "url": "{{ _.base_url }}/api/auth/v1/login",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "metaSortKey": 2000,
+      "authentication": {},
+      "parameters": [],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"email\": \"admin@example.com\",\n  \"password\": \"Cambiar123\"\n}"
+      }
+    },
+    {
+      "_id": "req_login_func",
+      "_type": "request",
+      "parentId": "fld_demo_0",
+      "name": "Login FUNCIONARIO",
+      "method": "POST",
+      "url": "{{ _.base_url }}/api/auth/v1/login",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "metaSortKey": 3000,
+      "authentication": {},
+      "parameters": [],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"email\": \"funcionario@example.com\",\n  \"password\": \"Cambiar123\"\n}"
+      }
+    },
+    {
+      "_id": "req_login_est",
+      "_type": "request",
+      "parentId": "fld_demo_0",
+      "name": "Login ESTUDIANTE",
+      "method": "POST",
+      "url": "{{ _.base_url }}/api/auth/v1/login",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "metaSortKey": 4000,
+      "authentication": {},
+      "parameters": [],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"email\": \"estudiante@example.com\",\n  \"password\": \"Cambiar123\"\n}"
+      }
+    },
+    {
+      "_id": "fld_demo_1",
+      "_type": "request_group",
+      "parentId": "wrk_sienep_demo",
+      "name": "1 · ADMIN: Roles, Permisos, Categorías",
+      "metaSortKey": 5000
+    },
+    {
+      "_id": "req_get_roles",
+      "_type": "request",
+      "parentId": "fld_demo_1",
+      "name": "GET Roles (preexistentes)",
+      "method": "GET",
+      "url": "{{ _.base_url }}/api/rol/v1",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token_admin }}"
+        }
+      ],
+      "metaSortKey": 6000,
+      "authentication": {},
+      "parameters": []
+    },
+    {
+      "_id": "req_post_rol",
+      "_type": "request",
+      "parentId": "fld_demo_1",
+      "name": "POST Rol personalizado COORDINADOR",
+      "method": "POST",
+      "url": "{{ _.base_url }}/api/rol/v1",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token_admin }}"
+        }
+      ],
+      "metaSortKey": 7000,
+      "authentication": {},
+      "parameters": [],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"nombre\": \"COORDINADOR\"\n}"
+      }
+    },
+    {
+      "_id": "req_get_permisos",
+      "_type": "request",
+      "parentId": "fld_demo_1",
+      "name": "GET Permisos",
+      "method": "GET",
+      "url": "{{ _.base_url }}/api/permiso/v1",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token_admin }}"
+        }
+      ],
+      "metaSortKey": 8000,
+      "authentication": {},
+      "parameters": []
+    },
+    {
+      "_id": "req_put_rol_permisos",
+      "_type": "request",
+      "parentId": "fld_demo_1",
+      "name": "PUT Asignar permisos al COORDINADOR (ajustar ids segun GET Permisos)",
+      "method": "PUT",
+      "url": "{{ _.base_url }}/api/rol/v1/{% response 'body', 'req_post_rol', '$.id', 'never', 60 %}/permisos",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token_admin }}"
+        }
+      ],
+      "metaSortKey": 9000,
+      "authentication": {},
+      "parameters": [],
+      "body": {
+        "mimeType": "application/json",
+        "text": "[2, 6]"
+      }
+    },
+    {
+      "_id": "req_get_categorias",
+      "_type": "request",
+      "parentId": "fld_demo_1",
+      "name": "GET Categorías",
+      "method": "GET",
+      "url": "{{ _.base_url }}/api/categoria/v1",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token_admin }}"
+        }
+      ],
+      "metaSortKey": 10000,
+      "authentication": {},
+      "parameters": []
+    },
+    {
+      "_id": "req_post_categoria",
+      "_type": "request",
+      "parentId": "fld_demo_1",
+      "name": "POST Categoría de instancia (Tutoría)",
+      "method": "POST",
+      "url": "{{ _.base_url }}/api/categoria/v1",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token_admin }}"
+        }
+      ],
+      "metaSortKey": 11000,
+      "authentication": {},
+      "parameters": [],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"nombre\": \"Tutoria academica\"\n}"
+      }
+    },
+    {
+      "_id": "fld_demo_2",
+      "_type": "request_group",
+      "parentId": "wrk_sienep_demo",
+      "name": "2 · ADMIN: Instancias + Incidencias",
+      "metaSortKey": 12000
+    },
+    {
+      "_id": "req_post_inc",
+      "_type": "request",
+      "parentId": "fld_demo_2",
+      "name": "POST Instancia INCIDENCIA (+involucrados)",
+      "method": "POST",
+      "url": "{{ _.base_url }}/api/instancia/v1",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token_admin }}"
+        }
+      ],
+      "metaSortKey": 13000,
+      "authentication": {},
+      "parameters": [],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"codigoInstancia\": 20001,\n  \"titulo\": \"Incidencia en laboratorio\",\n  \"descripcion\": \"Conflicto entre estudiantes en el laboratorio de redes\",\n  \"activa\": true,\n  \"comentarioConfidencial\": \"Revisar antecedentes del involucrado\",\n  \"idEstudiante\": 1,\n  \"fechaHora\": \"15/03/2025 14:30:00\",\n  \"tipo\": \"INCIDENCIA\",\n  \"lugar\": \"Aula 204\",\n  \"involucrados\": [\n    \"Juan Perez\",\n    \"Maria Gomez\"\n  ]\n}"
+      }
+    },
+    {
+      "_id": "req_post_comun",
+      "_type": "request",
+      "parentId": "fld_demo_2",
+      "name": "POST Instancia COMUN (con categoría encadenada)",
+      "method": "POST",
+      "url": "{{ _.base_url }}/api/instancia/v1",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token_admin }}"
+        }
+      ],
+      "metaSortKey": 14000,
+      "authentication": {},
+      "parameters": [],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"codigoInstancia\": 20002,\n  \"titulo\": \"Tutoria de seguimiento\",\n  \"descripcion\": \"Reunion de seguimiento academico\",\n  \"activa\": true,\n  \"comentarioConfidencial\": \"El estudiante mejoro asistencia\",\n  \"idEstudiante\": 1,\n  \"fechaHora\": \"20/03/2025 09:00:00\",\n  \"tipo\": \"COMUN\",\n  \"idCategoria\": {% response 'body', 'req_post_categoria', '$.id', 'never', 60 %}\n}"
+      }
+    },
+    {
+      "_id": "req_get_instancias",
+      "_type": "request",
+      "parentId": "fld_demo_2",
+      "name": "GET Listar instancias",
+      "method": "GET",
+      "url": "{{ _.base_url }}/api/instancia/v1",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token_admin }}"
+        }
+      ],
+      "metaSortKey": 15000,
+      "authentication": {},
+      "parameters": []
+    },
+    {
+      "_id": "req_get_instancia_id",
+      "_type": "request",
+      "parentId": "fld_demo_2",
+      "name": "GET Instancia por id (la incidencia)",
+      "method": "GET",
+      "url": "{{ _.base_url }}/api/instancia/v1/{% response 'body', 'req_post_inc', '$.id', 'never', 60 %}",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token_admin }}"
+        }
+      ],
+      "metaSortKey": 16000,
+      "authentication": {},
+      "parameters": []
+    },
+    {
+      "_id": "req_clonar",
+      "_type": "request",
+      "parentId": "fld_demo_2",
+      "name": "POST CLONAR instancia",
+      "method": "POST",
+      "url": "{{ _.base_url }}/api/instancia/v1/{% response 'body', 'req_post_inc', '$.id', 'never', 60 %}/clonar",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token_admin }}"
+        }
+      ],
+      "metaSortKey": 17000,
+      "authentication": {},
+      "parameters": []
+    },
+    {
+      "_id": "req_get_incidencias",
+      "_type": "request",
+      "parentId": "fld_demo_2",
+      "name": "GET Historial de INCIDENCIAS",
+      "method": "GET",
+      "url": "{{ _.base_url }}/api/instancia/v1/incidencias",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token_admin }}"
+        }
+      ],
+      "metaSortKey": 18000,
+      "authentication": {},
+      "parameters": []
+    },
+    {
+      "_id": "req_get_inst_est",
+      "_type": "request",
+      "parentId": "fld_demo_2",
+      "name": "GET Instancias por estudiante (id 1)",
+      "method": "GET",
+      "url": "{{ _.base_url }}/api/instancia/v1/estudiante/1",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token_admin }}"
+        }
+      ],
+      "metaSortKey": 19000,
+      "authentication": {},
+      "parameters": []
+    },
+    {
+      "_id": "fld_demo_3",
+      "_type": "request_group",
+      "parentId": "wrk_sienep_demo",
+      "name": "3 · ADMIN: Recordatorios",
+      "metaSortKey": 20000
+    },
+    {
+      "_id": "req_post_rec",
+      "_type": "request",
+      "parentId": "fld_demo_3",
+      "name": "POST Recordatorio (ID se autogenera)",
+      "method": "POST",
+      "url": "{{ _.base_url }}/api/recordatorio/v1",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token_admin }}"
+        }
+      ],
+      "metaSortKey": 21000,
+      "authentication": {},
+      "parameters": [],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"codRecordatorio\": 20501,\n  \"titulo\": \"Seguimiento incidencia\",\n  \"fechaHora\": \"2025-04-10T10:00:00\",\n  \"idInstancia\": {% response 'body', 'req_post_inc', '$.id', 'never', 60 %},\n  \"idTipoRecordatorio\": 1\n}"
+      }
+    },
+    {
+      "_id": "req_post_rec_rec",
+      "_type": "request",
+      "parentId": "fld_demo_3",
+      "name": "POST Recordatorio RECURRENTE (SEMANAL + fechaFin)",
+      "method": "POST",
+      "url": "{{ _.base_url }}/api/recordatorio/v1",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token_admin }}"
+        }
+      ],
+      "metaSortKey": 22000,
+      "authentication": {},
+      "parameters": [],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"codRecordatorio\": 20502,\n  \"titulo\": \"Tutoria semanal\",\n  \"fechaHora\": \"2025-04-10T10:00:00\",\n  \"idInstancia\": {% response 'body', 'req_post_inc', '$.id', 'never', 60 %},\n  \"frecuencia\": \"SEMANAL\",\n  \"fechaFin\": \"2025-12-31T10:00:00\",\n  \"idTipoRecordatorio\": 4\n}"
+      }
+    },
+    {
+      "_id": "req_get_recordatorios",
+      "_type": "request",
+      "parentId": "fld_demo_3",
+      "name": "GET Listar recordatorios",
+      "method": "GET",
+      "url": "{{ _.base_url }}/api/recordatorio/v1",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token_admin }}"
+        }
+      ],
+      "metaSortKey": 23000,
+      "authentication": {},
+      "parameters": []
+    },
+    {
+      "_id": "req_get_rec_id",
+      "_type": "request",
+      "parentId": "fld_demo_3",
+      "name": "GET Recordatorio por id",
+      "method": "GET",
+      "url": "{{ _.base_url }}/api/recordatorio/v1/{% response 'body', 'req_post_rec', '$.id', 'never', 60 %}",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token_admin }}"
+        }
+      ],
+      "metaSortKey": 24000,
+      "authentication": {},
+      "parameters": []
+    },
+    {
+      "_id": "req_put_rec",
+      "_type": "request",
+      "parentId": "fld_demo_3",
+      "name": "PUT Editar recordatorio",
+      "method": "PUT",
+      "url": "{{ _.base_url }}/api/recordatorio/v1/{% response 'body', 'req_post_rec', '$.id', 'never', 60 %}",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token_admin }}"
+        }
+      ],
+      "metaSortKey": 25000,
+      "authentication": {},
+      "parameters": [],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"codRecordatorio\": 20501,\n  \"titulo\": \"Seguimiento incidencia (EDITADO)\",\n  \"fechaHora\": \"2025-04-12T11:00:00\",\n  \"idInstancia\": {% response 'body', 'req_post_inc', '$.id', 'never', 60 %},\n  \"idTipoRecordatorio\": 1\n}"
+      }
+    },
+    {
+      "_id": "req_rec_to_inst",
+      "_type": "request",
+      "parentId": "fld_demo_3",
+      "name": "POST Crear INSTANCIA DESDE RECORDATORIO",
+      "method": "POST",
+      "url": "{{ _.base_url }}/api/recordatorio/v1/{% response 'body', 'req_post_rec', '$.id', 'never', 60 %}/instancia",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token_admin }}"
+        }
+      ],
+      "metaSortKey": 26000,
+      "authentication": {},
+      "parameters": [],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"codigoInstancia\": 20050,\n  \"descripcion\": \"Instancia generada desde el recordatorio de seguimiento\",\n  \"comentarioConfidencial\": \"Generada automaticamente\"\n}"
+      }
+    },
+    {
+      "_id": "req_del_rec",
+      "_type": "request",
+      "parentId": "fld_demo_3",
+      "name": "DELETE Recordatorio recurrente",
+      "method": "DELETE",
+      "url": "{{ _.base_url }}/api/recordatorio/v1/{% response 'body', 'req_post_rec_rec', '$.id', 'never', 60 %}",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token_admin }}"
+        }
+      ],
+      "metaSortKey": 27000,
+      "authentication": {},
+      "parameters": []
+    },
+    {
+      "_id": "fld_demo_4",
+      "_type": "request_group",
+      "parentId": "wrk_sienep_demo",
+      "name": "4 · CONTROL DE ACCESO POR ROL (★ punto clave)",
+      "metaSortKey": 28000
+    },
+    {
+      "_id": "req_acc_admin",
+      "_type": "request",
+      "parentId": "fld_demo_4",
+      "name": "[ADMIN] GET ficha id 1 -> VE datos sensibles",
+      "method": "GET",
+      "url": "{{ _.base_url }}/api/estudiante/v1/1",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token_admin }}"
+        }
+      ],
+      "metaSortKey": 29000,
+      "authentication": {},
+      "parameters": []
+    },
+    {
+      "_id": "req_acc_est_ajeno",
+      "_type": "request",
+      "parentId": "fld_demo_4",
+      "name": "[ESTUDIANTE] GET ficha AJENA id 1 -> 403",
+      "method": "GET",
+      "url": "{{ _.base_url }}/api/estudiante/v1/1",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token_est }}"
+        }
+      ],
+      "metaSortKey": 30000,
+      "authentication": {},
+      "parameters": []
+    },
+    {
+      "_id": "req_acc_est_propio",
+      "_type": "request",
+      "parentId": "fld_demo_4",
+      "name": "[ESTUDIANTE] GET ficha PROPIA id 15 -> sensibles en null",
+      "method": "GET",
+      "url": "{{ _.base_url }}/api/estudiante/v1/15",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token_est }}"
+        }
+      ],
+      "metaSortKey": 31000,
+      "authentication": {},
+      "parameters": []
+    },
+    {
+      "_id": "req_acc_est_lista",
+      "_type": "request",
+      "parentId": "fld_demo_4",
+      "name": "[ESTUDIANTE] GET lista -> solo se ve a si mismo",
+      "method": "GET",
+      "url": "{{ _.base_url }}/api/estudiante/v1",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token_est }}"
+        }
+      ],
+      "metaSortKey": 32000,
+      "authentication": {},
+      "parameters": []
+    },
+    {
+      "_id": "req_acc_est_write",
+      "_type": "request",
+      "parentId": "fld_demo_4",
+      "name": "[ESTUDIANTE] POST instancia -> 403 (no puede escribir)",
+      "method": "POST",
+      "url": "{{ _.base_url }}/api/instancia/v1",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token_est }}"
+        }
+      ],
+      "metaSortKey": 33000,
+      "authentication": {},
+      "parameters": [],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"codigoInstancia\": 29999,\n  \"titulo\": \"intento no autorizado\",\n  \"descripcion\": \"x\",\n  \"activa\": true,\n  \"comentarioConfidencial\": \"x\",\n  \"idEstudiante\": 15,\n  \"fechaHora\": \"01/01/2025 10:00:00\"\n}"
+      }
+    },
+    {
+      "_id": "fld_demo_5",
+      "_type": "request_group",
+      "parentId": "wrk_sienep_demo",
+      "name": "5 · ADMIN: Reportes (RF30)",
+      "metaSortKey": 34000
+    },
+    {
+      "_id": "req_reporte_json",
+      "_type": "request",
+      "parentId": "fld_demo_5",
+      "name": "GET Reporte JSON",
+      "method": "GET",
+      "url": "{{ _.base_url }}/api/reporte/v1",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token_admin }}"
+        }
+      ],
+      "metaSortKey": 35000,
+      "authentication": {},
+      "parameters": []
+    },
+    {
+      "_id": "req_reporte_pdf",
+      "_type": "request",
+      "parentId": "fld_demo_5",
+      "name": "GET Reporte PDF",
+      "method": "GET",
+      "url": "{{ _.base_url }}/api/reporte/v1/pdf",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.token_admin }}"
+        }
+      ],
+      "metaSortKey": 36000,
+      "authentication": {},
+      "parameters": []
+    }
+  ]
+}

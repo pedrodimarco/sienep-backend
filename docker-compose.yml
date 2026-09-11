@@ -1,0 +1,18 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:17.6-alpine
+    container_name: postgres_sienep
+    environment:
+      POSTGRES_USER: sienep_user # Crea el usuario 'sienep_user'
+      POSTGRES_PASSWORD: admin
+      POSTGRES_DB: sienep # Crea la base de datos 'sienep"
+    ports:
+      - "5432:5432" # puerto local 5432
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db:/docker-entrypoint-initdb.d:ro # ejecuta scripts en /db la primera vez que levanta el contenedor.
+
+volumes:
+  postgres_data:

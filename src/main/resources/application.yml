@@ -1,0 +1,31 @@
+server:
+  port: 8080
+spring:
+  application:
+    name: "pd_s3_grupo2"
+  datasource:
+    driver-class-name: org.postgresql.Driver
+    url: jdbc:postgresql://localhost:5432/sienep?currentSchema=proyecto
+    username: sienep_user
+    password: admin
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_schema: proyecto
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+security:
+  jwt:
+    secret: ${JWT_SECRET:dev-secret-key-dev-secret-key-dev-secret-key-123456}
+    expiration-minutes: ${JWT_EXPIRATION_MINUTES:120}
+google:
+  calendar:
+    enabled: false
+app:
+  notificaciones:
+    enabled: false

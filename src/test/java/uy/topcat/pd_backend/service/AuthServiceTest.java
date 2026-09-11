@@ -1,0 +1,149 @@
+package uy.topcat.pd_backend.service;
+
+import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.MalformedJwtException;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import uy.topcat.pd_backend.dto.LoginRequestDto;
+import uy.topcat.pd_backend.dto.LoginResponseDto;
+import uy.topcat.pd_backend.exception.BusinessException;
+import uy.topcat.pd_backend.model.Usuario;
+import uy.topcat.pd_backend.repository.UsuarioRepository;
+import uy.topcat.pd_backend.security.JwtService;
+import uy.topcat.pd_backend.security.TokenBlacklistService;
+import uy.topcat.pd_backend.security.UsuarioPrincipal;
+
+import java.time.Instant;
+import java.util.Date;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+class AuthServiceTest {
+
+    @Mock
+    private UsuarioRepository usuarioRepository;
+
+    @Mock
+    private PasswordEncoder passwordEncoder;
+
+    @Mock
+    private JwtService jwtService;
+
+    @Mock
+    private TokenBlacklistService tokenBlacklistService;
+
+    @InjectMocks
+    private AuthService authService;
+
+    private LoginRequestDto request(String email, String password) {
+        LoginRequestDto dto = new LoginRequestDto();
+        dto.setEmail(email);
+        dto.setPassword(password);
+        return dto;
+    }
+
+    private Usuario usuarioActivo() {
+        Usuario usuario = new Usuario();
+        usuario.setEmail("ana@example.com");
+        usuario.setNombre("Ana");
+        usuario.setPassword("hashed");
+        usuario.setActivo(true);
+        return usuario;
+    }
+
+    @Test
+    void login_usuarioInexistente_lanzaBusinessException() {
+        when(usuarioRepository.findByEmail("ana@example.com")).thenReturn(Optional.empty());
+
+        assertThrows(BusinessException.class,
+                () -> authService.login(request("ana@example.com", "secret")));
+        verify(jwtService, never()).generateToken(any());
+    }
+
+    @Test
+    void login_usuarioInactivo_lanzaBusinessException() {
+        Usuario usuario = usuarioActivo();
+        usuario.setActivo(false);
+        when(usuarioRepository.findByEmail("ana@example.com")).thenReturn(Optional.of(usuario));
+
+        assertThrows(BusinessException.class,
+                () -> authService.login(request("ana@example.com", "secret")));
+        verify(jwtService, never()).generateToken(any());
+    }
+
+    @Test
+    void login_passwordIncorrecto_lanzaBusinessException() {
+        Usuario usuario = usuarioActivo();
+        when(usuarioRepository.findByEmail("ana@example.com")).thenReturn(Optional.of(usuario));
+        when(passwordEncoder.matches("mala", "hashed")).thenReturn(false);
+
+        assertThrows(BusinessException.class,
+                () -> authService.login(request("ana@example.com", "mala")));
+        verify(jwtService, never()).generateToken(any());
+    }
+
+    @Test
+    void login_ok_devuelveTokenYNombre() {
+        Usuario usuario = usuarioActivo();
+        when(usuarioRepository.findByEmail("ana@example.com")).thenReturn(Optional.of(usuario));
+        when(passwordEncoder.matches("secret", "hashed")).thenReturn(true);
+        when(jwtService.generateToken(any(UsuarioPrincipal.class))).thenReturn("jwt-token");
+
+        LoginResponseDto response = authService.login(request("ana@example.com", "secret"));
+
+        assertEquals("jwt-token", response.getToken());
+        assertEquals("Ana", response.getNombre());
+    }
+
+    @Test
+    void logout_tokenValido_revocaElJti() {
+        Date expiracion = Date.from(Instant.now().plusSeconds(600));
+        when(jwtService.extractJti("jwt-token")).thenReturn("jti-123");
+        when(jwtService.extractExpiration("jwt-token")).thenReturn(expiracion);
+
+        authService.logout("jwt-token");
+
+        verify(tokenBlacklistService).revocar("jti-123", expiracion.toInstant());
+    }
+
+    @Test
+    void logout_sinToken_lanzaBusinessException() {
+        assertThrows(BusinessException.class, () -> authService.logout(null));
+        verifyNoInteractions(tokenBlacklistService);
+    }
+
+    @Test
+    void logout_tokenInvalido_lanzaBusinessException() {
+        when(jwtService.extractJti("basura")).thenThrow(new MalformedJwtException("mal formado"));
+
+        assertThrows(BusinessException.class, () -> authService.logout("basura"));
+        verifyNoInteractions(tokenBlacklistService);
+    }
+
+    @Test
+    void logout_tokenSinJti_lanzaBusinessException() {
+        when(jwtService.extractJti("jwt-viejo")).thenReturn(null);
+        when(jwtService.extractExpiration("jwt-viejo"))
+                .thenReturn(Date.from(Instant.now().plusSeconds(600)));
+
+        assertThrows(BusinessException.class, () -> authService.logout("jwt-viejo"));
+        verifyNoInteractions(tokenBlacklistService);
+    }
+
+    @Test
+    void logout_tokenExpirado_noHaceNada() {
+        when(jwtService.extractJti("jwt-vencido"))
+                .thenThrow(new ExpiredJwtException(null, null, "vencido"));
+
+        assertDoesNotThrow(() -> authService.logout("jwt-vencido"));
+        verifyNoInteractions(tokenBlacklistService);
+    }
+}
