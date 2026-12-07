@@ -1,0 +1,25 @@
+package uy.topcat.pd_backend.dto;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import lombok.Getter;
+import lombok.Setter;
+
+@Getter
+@Setter
+@Schema(description = "Cambio de contraseña del usuario autenticado")
+public class ChangePasswordRequestDto {
+
+    @NotBlank(message = "La contraseña actual es obligatoria.")
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    @Schema(description = "Contraseña actual", accessMode = Schema.AccessMode.WRITE_ONLY)
+    private String currentPassword;
+
+    @NotBlank(message = "La nueva contraseña es obligatoria.")
+    @Size(min = 8, max = 20, message = "La nueva contraseña debe tener entre 8 y 20 caracteres.")
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    @Schema(description = "Nueva contraseña (8-20 caracteres)", accessMode = Schema.AccessMode.WRITE_ONLY)
+    private String newPassword;
+}

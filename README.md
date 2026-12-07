@@ -146,6 +146,20 @@ La API usa **JWT Bearer tokens** y contraseñas cifradas con **BCrypt**. Excepto
 
 *   **`POST /api/auth/v1/login`**: Inicia sesión con `email` + `password` y devuelve el token JWT.
 *   **`POST /api/auth/v1/logout`**: Revoca el token enviado en el header (blacklist), aunque no haya expirado.
+*   **`PUT /api/auth/v1/password`** (AUTH-01 / RF03): Cambia la contraseña propia. Requiere un JWT válido para cualquier tipo de cuenta activa; la identidad se toma del token.
+
+El cambio de contraseña recibe únicamente estos campos:
+
+```json
+{
+  "currentPassword": "Cambiar123",
+  "newPassword": "NuevaClave456"
+}
+```
+
+La nueva contraseña debe tener entre 8 y 20 caracteres y ser distinta de la actual. Se verifica la contraseña actual, se guarda el nuevo hash BCrypt y se registra la modificación del usuario sin incluir credenciales en el detalle de auditoría, incluso ante errores. Respuestas: **204** sin cuerpo al completar el cambio, **400** para datos inválidos o contraseña actual incorrecta y **401** sin autenticación válida. Después del cambio, el login acepta la nueva contraseña y rechaza la anterior.
+
+La invalidación de tokens emitidos antes del cambio se aborda en **AUTH-02** y todavía está pendiente. AUTH-01 no requiere cambios en el esquema de base de datos.
 
 ### Usuarios de Demostración (seed `99_demo_seed.sql`)
 | Rol | Email | Contraseña |
@@ -159,7 +173,8 @@ Roles definidos: **ADMIN**, **FUNCIONARIO** y **ESTUDIANTE**, con permisos confi
 
 | Recurso | Acceso |
 |---------|--------|
-| `/api/auth/v1/**`, Swagger | Público |
+| `POST /api/auth/v1/login`, `POST /api/auth/v1/logout`, Swagger | Público |
+| `PUT /api/auth/v1/password` | Usuario autenticado; solo su propia contraseña |
 | `/api/estudiante/v1/**` (GET) | ADMIN, FUNCIONARIO, ESTUDIANTE |
 | `/api/estudiante/v1/**` (POST/PUT/DELETE) | ADMIN, FUNCIONARIO |
 | `/api/instancia/v1/**` (GET) | ADMIN, FUNCIONARIO, ESTUDIANTE |
@@ -241,6 +256,14 @@ El proyecto incluye pruebas unitarias e integración (Mockito + Spring Boot Test
 ```bash
 ./mvnw test
 ```
+
+Para verificar AUTH-01 sin ejecutar las integraciones que requieren PostgreSQL:
+
+```bash
+./mvnw -Dtest=ChangePasswordSecurityTest,AuthServiceTest,AuthControllerTest,AuditAspectTest test
+```
+
+`ChangePasswordSecurityTest` usa HTTP simulado con la cadena real de Spring Security, JWT, BCrypt, el servicio y el aspecto de auditoría; solo simula persistencia y escritura de auditoría. Cubre los tres roles preexistentes, cambio de contraseña y login posterior, validación, cuenta inactiva, tokens ausentes/inválidos/vencidos/revocados y ausencia de credenciales en respuestas y auditoría.
 
 ---
 

@@ -68,7 +68,10 @@ public class AuditAspect {
             return resultado;
 
         } catch (Exception e) {
-            String detalleError = "{\"error\": \"" + sanitizar(e.getMessage()) + "\"}";
+            // Los errores de persistencia también pueden incluir valores sensibles.
+            String detalleError = auditable.incluirDetalle()
+                    ? "{\"error\": \"" + sanitizar(e.getMessage()) + "\"}"
+                    : "{\"error\":\"La operación no pudo completarse\"}";
             auditoriaService.registrar(usuarioEmail, auditable.operacion().name(), entidad,
                     null, detalleError, direccionIp, false);
             throw e;

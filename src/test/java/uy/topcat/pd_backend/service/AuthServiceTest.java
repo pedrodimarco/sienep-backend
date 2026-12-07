@@ -10,7 +10,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import uy.topcat.pd_backend.dto.LoginRequestDto;
 import uy.topcat.pd_backend.dto.LoginResponseDto;
+import uy.topcat.pd_backend.dto.ChangePasswordRequestDto;
 import uy.topcat.pd_backend.exception.BusinessException;
+import uy.topcat.pd_backend.exception.NotFoundException;
 import uy.topcat.pd_backend.model.Usuario;
 import uy.topcat.pd_backend.repository.UsuarioRepository;
 import uy.topcat.pd_backend.security.JwtService;
@@ -101,6 +103,28 @@ class AuthServiceTest {
 
         assertEquals("jwt-token", response.getToken());
         assertEquals("Ana", response.getNombre());
+    }
+
+    @Test
+    void cambiarPassword_usuarioInexistente_noGuarda() {
+        when(usuarioRepository.findById(1L)).thenReturn(Optional.empty());
+
+        assertThrows(NotFoundException.class,
+                () -> authService.cambiarPassword(1L, new ChangePasswordRequestDto()));
+        verify(usuarioRepository, never()).save(any());
+        verifyNoInteractions(passwordEncoder);
+    }
+
+    @Test
+    void cambiarPassword_usuarioInactivo_noGuarda() {
+        Usuario usuario = usuarioActivo();
+        usuario.setActivo(false);
+        when(usuarioRepository.findById(1L)).thenReturn(Optional.of(usuario));
+
+        assertThrows(BusinessException.class,
+                () -> authService.cambiarPassword(1L, new ChangePasswordRequestDto()));
+        verify(usuarioRepository, never()).save(any());
+        verifyNoInteractions(passwordEncoder);
     }
 
     @Test

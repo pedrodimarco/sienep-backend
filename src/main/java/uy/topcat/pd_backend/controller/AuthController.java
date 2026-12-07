@@ -10,19 +10,23 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import uy.topcat.pd_backend.dto.LoginRequestDto;
 import uy.topcat.pd_backend.dto.LoginResponseDto;
+import uy.topcat.pd_backend.dto.ChangePasswordRequestDto;
+import uy.topcat.pd_backend.security.UsuarioPrincipal;
 import uy.topcat.pd_backend.service.AuthService;
 
 @RestController
 @RequestMapping("/api/auth/v1")
 @RequiredArgsConstructor
-@Tag(name = "Autenticación", description = "Endpoints de autenticación (login/logout)")
+@Tag(name = "Autenticación", description = "Inicio/cierre de sesión y cambio de contraseña propio")
 public class AuthController {
 
     private static final String BEARER_PREFIX = "Bearer ";
@@ -38,6 +42,22 @@ public class AuthController {
     @PostMapping("/login")
     public LoginResponseDto login(@Valid @RequestBody LoginRequestDto request){
         return authService.login(request);
+    }
+
+    @Operation(summary = "Cambiar contraseña propia",
+        description = "Requiere un JWT válido y la contraseña actual. El usuario se obtiene del token, "
+            + "sin recibir un ID ni un email. Disponible para cualquier cuenta activa.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "204", description = "Contraseña actualizada", content = @Content),
+        @ApiResponse(responseCode = "400", description = "Contraseña actual incorrecta o nueva inválida"),
+        @ApiResponse(responseCode = "401", description = "Autenticación ausente o inválida", content = @Content)
+    })
+    @PutMapping("/password")
+    public ResponseEntity<Void> cambiarPassword(
+            @AuthenticationPrincipal UsuarioPrincipal principal,
+            @Valid @RequestBody ChangePasswordRequestDto request) {
+        authService.cambiarPassword(principal.getUsuario().getId(), request);
+        return ResponseEntity.noContent().build();
     }
 
     @Operation(summary = "Cerrar sesión",

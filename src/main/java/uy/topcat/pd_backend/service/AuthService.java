@@ -3,13 +3,16 @@ package uy.topcat.pd_backend.service;
 import io.jsonwebtoken.ExpiredJwtException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import java.util.Date;
 import java.util.Optional;
 import uy.topcat.pd_backend.annotation.Auditable;
 import uy.topcat.pd_backend.annotation.Operacion;
 import uy.topcat.pd_backend.dto.LoginResponseDto;
 import uy.topcat.pd_backend.dto.LoginRequestDto;
+import uy.topcat.pd_backend.dto.ChangePasswordRequestDto;
 import uy.topcat.pd_backend.exception.BusinessException;
+import uy.topcat.pd_backend.exception.NotFoundException;
 import uy.topcat.pd_backend.model.Usuario;
 import uy.topcat.pd_backend.repository.UsuarioRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -49,6 +52,28 @@ public class AuthService {
         String token = jwtService.generateToken(principal);
 
         return new LoginResponseDto(token, usuario.getNombre());
+    }
+
+    @Transactional
+    @Auditable(operacion = Operacion.MODIFICACION, entidad = "Usuario", incluirDetalle = false)
+    public void cambiarPassword(Long idUsuario, ChangePasswordRequestDto request) {
+        Usuario usuario = usuarioRepository.findById(idUsuario)
+                .orElseThrow(() -> new NotFoundException("Usuario no encontrado."));
+
+        if (!Boolean.TRUE.equals(usuario.getActivo())) {
+            throw new BusinessException("El usuario está inactivo.");
+        }
+
+        if (!passwordEncoder.matches(request.getCurrentPassword(), usuario.getPassword())) {
+            throw new BusinessException("La contraseña actual es incorrecta.");
+        }
+
+        if (request.getCurrentPassword().equals(request.getNewPassword())) {
+            throw new BusinessException("La nueva contraseña debe ser distinta de la actual.");
+        }
+
+        usuario.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        usuarioRepository.save(usuario);
     }
 
     @Auditable(operacion = Operacion.LOGOUT, entidad = "Usuario", incluirDetalle = false)
