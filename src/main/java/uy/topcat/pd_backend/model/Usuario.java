@@ -43,6 +43,15 @@ public class Usuario {
     @Column(name = "password", nullable = false, length = 100)
     private String password;
 
+    @Column(name = "version_credenciales", nullable = false)
+    private long versionCredenciales;
+
+    /** Se ejecuta con la fila bloqueada y dentro de la transacción del cambio. */
+    public void cambiarPasswordHash(String nuevoHash) {
+        versionCredenciales = Math.incrementExact(versionCredenciales);
+        password = nuevoHash;
+    }
+
     @Column(name = "activo", nullable = false)
     private Boolean activo;
 

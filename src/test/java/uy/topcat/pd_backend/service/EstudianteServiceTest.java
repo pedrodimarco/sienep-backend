@@ -14,6 +14,7 @@ import uy.topcat.pd_backend.exception.NotFoundException;
 import uy.topcat.pd_backend.mapper.EstudianteMapper;
 import uy.topcat.pd_backend.model.Estudiante;
 import uy.topcat.pd_backend.repository.EstudianteRepository;
+import uy.topcat.pd_backend.repository.UsuarioRepository;
 import uy.topcat.pd_backend.security.ControlAccesoSensible;
 
 import java.util.List;
@@ -28,6 +29,9 @@ class EstudianteServiceTest {
 
     @Mock
     private EstudianteRepository estudianteRepository;
+
+    @Mock
+    private UsuarioRepository usuarioRepository;
 
     @Mock
     private EstudianteMapper estudianteMapper;
@@ -191,6 +195,7 @@ class EstudianteServiceTest {
         assertEquals("$2a$hashSimulado", entidad.getPassword(),
                 "la password debe guardarse cifrada, nunca en texto plano");
         verify(passwordEncoder).encode("NuevaClave1");
+        assertEquals(1L, entidad.getVersionCredenciales(), "el cambio invalida sesiones anteriores");
     }
 
     @Test

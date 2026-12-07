@@ -31,7 +31,10 @@ public class JwtService {
 
     public String generateToken(UsuarioPrincipal principal) {
         return Jwts.builder()
-                .setClaims(Map.of("roles", principal.getRoleNames()))
+                .setClaims(Map.of(
+                        "roles", principal.getRoleNames(),
+                        "userId", principal.getUsuario().getId(),
+                        "credentialVersion", principal.getUsuario().getVersionCredenciales()))
                 .setId(UUID.randomUUID().toString())
                 .setSubject(principal.getUsername())
                 .setIssuedAt(new Date())
@@ -62,8 +65,19 @@ public class JwtService {
 
     public boolean isTokenValid(String token, UserDetails userDetails) {
         try {
-            String username = extractUsername(token);
-            return username.equals(userDetails.getUsername()) && !isTokenExpired(token);
+            if (!(userDetails instanceof UsuarioPrincipal principal) || !principal.isEnabled()) {
+                return false;
+            }
+
+            Claims claims = extractAllClaims(token);
+            Long id = claims.get("userId", Long.class);
+            Long version = claims.get("credentialVersion", Long.class);
+            return principal.getUsername().equals(claims.getSubject())
+                    && principal.getUsuario().getId().equals(id)
+                    && version != null
+                    && version == principal.getUsuario().getVersionCredenciales()
+                    && claims.getExpiration() != null
+                    && claims.getExpiration().after(new Date());
         } catch (Exception e) {
             return false;
         }
@@ -81,7 +95,4 @@ public class JwtService {
                 .getBody();
     }
 
-    private boolean isTokenExpired(String token) {
-        return extractExpiration(token).before(new Date());
-    }
 }

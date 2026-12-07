@@ -57,6 +57,7 @@ public class AuthService {
     @Transactional
     @Auditable(operacion = Operacion.MODIFICACION, entidad = "Usuario", incluirDetalle = false)
     public void cambiarPassword(Long idUsuario, ChangePasswordRequestDto request) {
+        usuarioRepository.bloquearPorId(idUsuario);
         Usuario usuario = usuarioRepository.findById(idUsuario)
                 .orElseThrow(() -> new NotFoundException("Usuario no encontrado."));
 
@@ -72,7 +73,7 @@ public class AuthService {
             throw new BusinessException("La nueva contraseña debe ser distinta de la actual.");
         }
 
-        usuario.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        usuario.cambiarPasswordHash(passwordEncoder.encode(request.getNewPassword()));
         usuarioRepository.save(usuario);
     }
 

@@ -53,6 +53,7 @@ Los scripts de inicialización de la base de datos están organizados directamen
 *   **[db/07_recordatorios.sql](db/07_recordatorios.sql)**: Recurrencia (`frecuencia`, `fecha_fin`) y tipo en los recordatorios.
 *   **[db/08_tipos_recordatorio.sql](db/08_tipos_recordatorio.sql)**: Tipos de recordatorio configurables (catálogo editable, RF38-RF40).
 *   **[db/10_rol_en_usuarios.sql](db/10_rol_en_usuarios.sql)**: El rol pasa a vivir en `usuarios` (en lugar de `estudiantes`).
+*   **[db/11_version_credenciales.sql](db/11_version_credenciales.sql)**: Versión persistente de credenciales para invalidar sesiones al cambiar contraseña (AUTH-02).
 *   **[db/97_demo_reset.sql](db/97_demo_reset.sql)** y **[db/99_demo_seed.sql](db/99_demo_seed.sql)**: Reset total y datos de demostración (actores con contraseña conocida `Cambiar123`).
 
 Docker ejecutará estos scripts de forma alfabética al inicializar el contenedor gracias al montaje configurado en tu `docker-compose.yml`:
@@ -159,7 +160,19 @@ El cambio de contraseña recibe únicamente estos campos:
 
 La nueva contraseña debe tener entre 8 y 20 caracteres y ser distinta de la actual. Se verifica la contraseña actual, se guarda el nuevo hash BCrypt y se registra la modificación del usuario sin incluir credenciales en el detalle de auditoría, incluso ante errores. Respuestas: **204** sin cuerpo al completar el cambio, **400** para datos inválidos o contraseña actual incorrecta y **401** sin autenticación válida. Después del cambio, el login acepta la nueva contraseña y rechaza la anterior.
 
-La invalidación de tokens emitidos antes del cambio se aborda en **AUTH-02** y todavía está pendiente. AUTH-01 no requiere cambios en el esquema de base de datos.
+**AUTH-02:** cada JWT incluye `userId` y `credentialVersion`. En cada petición se comparan con la cuenta activa cargada de PostgreSQL. El cambio de contraseña incrementa `usuarios.version_credenciales` en la misma transacción que guarda el hash; todos los tokens anteriores, incluido el usado para cambiarla, pasan a responder **401** en rutas protegidas. Es necesario iniciar sesión nuevamente. Las sesiones de otras cuentas siguen vigentes.
+
+La edición administrativa de estudiantes también incrementa la versión al guardar su contraseña. Las modificaciones de cuentas se serializan con un bloqueo de la fila de usuario para evitar actualizaciones concurrentes que restauren una versión o contraseña anterior. La versión se conserva al reiniciar el backend. El logout individual sigue usando la blacklist; su persistencia corresponde a AUTH-04.
+
+### Migración de credenciales para bases existentes
+
+Antes de iniciar esta versión con un volumen PostgreSQL existente, ejecutar desde la raíz del backend:
+
+```bash
+docker exec -i postgres_sienep psql -U sienep_user -d sienep -v ON_ERROR_STOP=1 < db/11_version_credenciales.sql
+```
+
+La migración es re-ejecutable: agrega una columna `BIGINT NOT NULL DEFAULT 0`, conserva las contraseñas y las versiones existentes y mantiene `ddl-auto=validate`. Las bases nuevas la reciben en la inicialización de Docker. Los JWT emitidos antes de AUTH-02, sin los nuevos claims, se rechazan y requieren un nuevo login.
 
 ### Usuarios de Demostración (seed `99_demo_seed.sql`)
 | Rol | Email | Contraseña |
@@ -264,6 +277,15 @@ Para verificar AUTH-01 sin ejecutar las integraciones que requieren PostgreSQL:
 ```
 
 `ChangePasswordSecurityTest` usa HTTP simulado con la cadena real de Spring Security, JWT, BCrypt, el servicio y el aspecto de auditoría; solo simula persistencia y escritura de auditoría. Cubre los tres roles preexistentes, cambio de contraseña y login posterior, validación, cuenta inactiva, tokens ausentes/inválidos/vencidos/revocados y ausencia de credenciales en respuestas y auditoría.
+
+`JwtServiceTest` y `ChangePasswordSecurityTest` verifican la invalidación de varias sesiones, tokens sin versión, identidad estable de cuenta y aceptación de tokens nuevos. Para probar AUTH-02 contra PostgreSQL real, indicar explícitamente una base de pruebas preparada con los scripts de `db`:
+
+```bash
+SIENEP_INTEGRATION_JDBC_URL='jdbc:postgresql://localhost:5432/base_de_pruebas?currentSchema=proyecto' \
+  ./mvnw -Dtest=CredentialVersionIntegrationTest test
+```
+
+Opcionalmente configurar `SIENEP_INTEGRATION_DB_USER` y `SIENEP_INTEGRATION_DB_PASSWORD` (por defecto, los valores de Docker del proyecto). Sin `SIENEP_INTEGRATION_JDBC_URL`, esta prueba se omite. Crea cuentas ficticias propias y las elimina al finalizar; arranca el backend en un puerto local libre, prueba sesiones simultáneas y cambios concurrentes, lo reinicia y verifica la persistencia. También comprueba la edición administrativa de contraseñas y la re-ejecución de la migración.
 
 ---
 

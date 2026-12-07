@@ -153,6 +153,32 @@ class ChangePasswordSecurityTest {
     }
 
     @Test
+    void cambioInvalidaDosSesiones_yElNuevoTokenPermiteOperar() throws Exception {
+        String primera = bearer();
+        String segunda = bearer();
+        mvc.perform(put(PATH).header(HttpHeaders.AUTHORIZATION, primera)
+                        .contentType(MediaType.APPLICATION_JSON).content(body(CURRENT, NEW)))
+                .andExpect(status().isNoContent());
+
+        for (String anterior : java.util.List.of(primera, segunda)) {
+            mvc.perform(put(PATH).header(HttpHeaders.AUTHORIZATION, anterior)
+                            .contentType(MediaType.APPLICATION_JSON).content(body(NEW, CURRENT)))
+                    .andExpect(status().isUnauthorized());
+        }
+        assertTrue(passwordEncoder.matches(NEW, usuario.getPassword()));
+        verify(usuarioRepository, times(1)).save(usuario);
+
+        var login = mvc.perform(post("/api/auth/v1/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("email", usuario.getEmail(), "password", NEW))))
+                .andExpect(status().isOk()).andReturn();
+        String nuevoToken = json.readTree(login.getResponse().getContentAsString()).get("token").asText();
+        mvc.perform(put(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + nuevoToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(body(NEW, CURRENT)))
+                .andExpect(status().isNoContent());
+        assertTrue(passwordEncoder.matches(CURRENT, usuario.getPassword()));
+    }
+
+    @Test
     void passwordActualIncorrecta_noModificaNiExponeCredenciales() throws Exception {
         mvc.perform(put(PATH).header(HttpHeaders.AUTHORIZATION, bearer())
                         .contentType(MediaType.APPLICATION_JSON).content(body("Incorrecta789", NEW)))

@@ -36,6 +36,7 @@ class JwtAuthenticationFilterTest {
         tokenBlacklistService = new TokenBlacklistService();
 
         Usuario usuario = new Usuario();
+        usuario.setId(1L);
         usuario.setEmail("ana@example.com");
         usuario.setNombre("Ana");
         usuario.setPassword("hashed");
