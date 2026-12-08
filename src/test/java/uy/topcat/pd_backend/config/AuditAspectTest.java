@@ -1,6 +1,7 @@
 package uy.topcat.pd_backend.config;
 
 import org.aspectj.lang.ProceedingJoinPoint;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -50,6 +51,11 @@ class AuditAspectTest {
     private ArgumentCaptor<Boolean> exitosoCaptor;
 
     private AuditAspect auditAspect;
+
+    @AfterEach
+    void limpiarContextoDeSeguridad() {
+        SecurityContextHolder.clearContext();
+    }
 
     @BeforeEach
     void setUp() {

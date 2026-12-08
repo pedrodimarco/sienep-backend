@@ -1,8 +1,12 @@
 package uy.topcat.pd_backend.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import uy.topcat.pd_backend.dto.AuditoriaFiltroDto;
 import uy.topcat.pd_backend.dto.AuditoriaResponseDto;
 import uy.topcat.pd_backend.exception.BusinessException;
@@ -18,6 +22,8 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 public class AuditoriaService {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final AuditoriaRepository auditoriaRepository;
     private final AuditoriaMapper auditoriaMapper;
@@ -35,6 +41,31 @@ public class AuditoriaService {
                 .exitoso(exitoso)
                 .build();
         auditoriaRepository.save(auditoria);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void registrarLoginExitoso(Long idUsuario, String emailAutenticado) {
+        registrar(emailAutenticado, "LOGIN", "Usuario", idUsuario, "{}", ipLogin(), true);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void registrarLoginFallido(String emailIntentado) {
+        String detalle = JSON.createObjectNode()
+                .put("emailIntentado", emailIntentado)
+                .put("motivo", "CREDENCIALES_INVALIDAS")
+                .toString();
+        registrar("ANÓNIMO", "LOGIN", "Usuario", null, detalle, ipLogin(), false);
+    }
+
+    private String ipLogin() {
+        if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
+            // Utiliza la dirección resuelta por el servidor, sin confiar en un X-Forwarded-For arbitrario.
+            String ip = attributes.getRequest().getRemoteAddr();
+            if (ip != null && !ip.isBlank() && ip.length() <= 50) {
+                return ip;
+            }
+        }
+        return "DESCONOCIDA";
     }
 
     @Transactional(readOnly = true)

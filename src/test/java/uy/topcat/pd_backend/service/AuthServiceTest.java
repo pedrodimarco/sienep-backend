@@ -42,6 +42,9 @@ class AuthServiceTest {
     @Mock
     private TokenBlacklistService tokenBlacklistService;
 
+    @Mock
+    private AuditoriaService auditoriaService;
+
     @InjectMocks
     private AuthService authService;
 
@@ -54,6 +57,7 @@ class AuthServiceTest {
 
     private Usuario usuarioActivo() {
         Usuario usuario = new Usuario();
+        usuario.setId(1L);
         usuario.setEmail("ana@example.com");
         usuario.setNombre("Ana");
         usuario.setPassword("hashed");
@@ -68,6 +72,7 @@ class AuthServiceTest {
         assertThrows(BusinessException.class,
                 () -> authService.login(request("ana@example.com", "secret")));
         verify(jwtService, never()).generateToken(any());
+        verify(auditoriaService).registrarLoginFallido("ana@example.com");
     }
 
     @Test
@@ -79,6 +84,7 @@ class AuthServiceTest {
         assertThrows(BusinessException.class,
                 () -> authService.login(request("ana@example.com", "secret")));
         verify(jwtService, never()).generateToken(any());
+        verify(auditoriaService).registrarLoginFallido("ana@example.com");
     }
 
     @Test
@@ -90,6 +96,7 @@ class AuthServiceTest {
         assertThrows(BusinessException.class,
                 () -> authService.login(request("ana@example.com", "mala")));
         verify(jwtService, never()).generateToken(any());
+        verify(auditoriaService).registrarLoginFallido("ana@example.com");
     }
 
     @Test
@@ -103,6 +110,34 @@ class AuthServiceTest {
 
         assertEquals("jwt-token", response.getToken());
         assertEquals("Ana", response.getNombre());
+        verify(auditoriaService).registrarLoginExitoso(1L, "ana@example.com");
+        verify(auditoriaService, never()).registrarLoginFallido(any());
+    }
+
+    @Test
+    void login_fallaAuditoria_noEntregaTokenNiRegistraFalloDeCredenciales() {
+        Usuario usuario = usuarioActivo();
+        when(usuarioRepository.findByEmail("ana@example.com")).thenReturn(Optional.of(usuario));
+        when(passwordEncoder.matches("secret", "hashed")).thenReturn(true);
+        when(jwtService.generateToken(any())).thenReturn("token-no-entregado");
+        doThrow(new IllegalStateException("Auditoría no disponible"))
+                .when(auditoriaService).registrarLoginExitoso(1L, "ana@example.com");
+
+        assertThrows(IllegalStateException.class,
+                () -> authService.login(request("ana@example.com", "secret")));
+        verify(auditoriaService, never()).registrarLoginFallido(any());
+    }
+
+    @Test
+    void login_fallaGeneracionDeToken_noRegistraUnLoginExitoso() {
+        Usuario usuario = usuarioActivo();
+        when(usuarioRepository.findByEmail("ana@example.com")).thenReturn(Optional.of(usuario));
+        when(passwordEncoder.matches("secret", "hashed")).thenReturn(true);
+        when(jwtService.generateToken(any())).thenThrow(new IllegalStateException("Token no disponible"));
+
+        assertThrows(IllegalStateException.class,
+                () -> authService.login(request("ana@example.com", "secret")));
+        verifyNoInteractions(auditoriaService);
     }
 
     @Test
