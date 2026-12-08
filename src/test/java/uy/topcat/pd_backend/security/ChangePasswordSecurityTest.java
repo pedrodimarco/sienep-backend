@@ -115,6 +115,67 @@ class ChangePasswordSecurityTest {
         when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> inv.getArgument(0));
     }
 
+    @Test
+    void loginAuditaUnaSolaVez_laCuentaDeLasCredencialesAunqueHayaOtraSesion() throws Exception {
+        Usuario otra = new Usuario();
+        otra.setId(99L);
+        otra.setEmail("otra@example.com");
+        otra.setActivo(true);
+        when(usuarioRepository.findByEmailAndActivoTrue(otra.getEmail())).thenReturn(Optional.of(otra));
+        String otraSesion = jwtService.generateToken(UsuarioPrincipal.fromUsuario(otra));
+
+        mvc.perform(post("/api/auth/v1/login").header(HttpHeaders.AUTHORIZATION, "Bearer " + otraSesion)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("email", usuario.getEmail(), "password", CURRENT))))
+                .andExpect(status().isOk());
+
+        verify(auditoriaService).registrarLoginExitoso(42L, usuario.getEmail());
+        verifyNoMoreInteractions(auditoriaService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"passwordIncorrecta", "cuentaInexistente", "cuentaInactiva"})
+    void loginRechazado_registraSoloElIntentoNoAutenticado(String caso) throws Exception {
+        String password = CURRENT;
+        if (caso.equals("passwordIncorrecta")) password = "Incorrecta789";
+        if (caso.equals("cuentaInexistente")) {
+            when(usuarioRepository.findByEmail(usuario.getEmail())).thenReturn(Optional.empty());
+        }
+        if (caso.equals("cuentaInactiva")) usuario.setActivo(false);
+
+        mvc.perform(post("/api/auth/v1/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("email", usuario.getEmail(), "password", password))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.token").doesNotExist());
+
+        verify(auditoriaService).registrarLoginFallido(usuario.getEmail());
+        verifyNoMoreInteractions(auditoriaService);
+    }
+
+    @Test
+    void loginConAuditoriaNoDisponible_noDevuelveTokenNiCredenciales() throws Exception {
+        doThrow(new IllegalStateException("Error interno " + CURRENT + " " + originalHash))
+                .when(auditoriaService).registrarLoginExitoso(42L, usuario.getEmail());
+
+        mvc.perform(post("/api/auth/v1/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("email", usuario.getEmail(), "password", CURRENT))))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.token").doesNotExist())
+                .andExpect(content().string(not(containsString(CURRENT))))
+                .andExpect(content().string(not(containsString(originalHash))));
+
+        verify(auditoriaService).registrarLoginExitoso(42L, usuario.getEmail());
+        verifyNoMoreInteractions(auditoriaService);
+    }
+
+    @Test
+    void loginMalFormado_noSeRegistraComoIntentoDeAutenticacion() throws Exception {
+        mvc.perform(post("/api/auth/v1/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("email", usuario.getEmail(), "password", ""))))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(usuarioRepository, auditoriaService);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"ADMIN", "FUNCIONARIO", "ESTUDIANTE"})
     void cambiaPasswordPropiaParaCualquierRol_yAuditaSinCredenciales(String rol) throws Exception {

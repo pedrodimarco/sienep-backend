@@ -1,12 +1,17 @@
 package uy.topcat.pd_backend.service;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import uy.topcat.pd_backend.dto.AuditoriaFiltroDto;
 import uy.topcat.pd_backend.dto.AuditoriaResponseDto;
 import uy.topcat.pd_backend.exception.BusinessException;
@@ -41,6 +46,52 @@ class AuditoriaServiceTest {
 
     @Captor
     private ArgumentCaptor<Auditoria> auditoriaCaptor;
+
+    @AfterEach
+    void limpiarPeticion() {
+        RequestContextHolder.resetRequestAttributes();
+    }
+
+    @Test
+    void loginExitoso_guardaIdentidadValidada_yDireccionRemotaSinConfiarEnHeader() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRemoteAddr("192.0.2.10");
+        request.addHeader("X-Forwarded-For", "203.0.113.99");
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+
+        auditoriaService.registrarLoginExitoso(42L, "ana@example.com");
+
+        verify(auditoriaRepository).save(auditoriaCaptor.capture());
+        Auditoria row = auditoriaCaptor.getValue();
+        assertEquals("ana@example.com", row.getUsuarioEmail());
+        assertEquals(42L, row.getIdEntidad());
+        assertEquals("LOGIN", row.getOperacion());
+        assertEquals("Usuario", row.getEntidad());
+        assertTrue(row.getExitoso());
+        assertNotNull(row.getFechaHora());
+        assertEquals("192.0.2.10", row.getDireccionIp());
+        assertEquals("{}", row.getDetalle());
+    }
+
+    @Test
+    void loginFallido_guardaIntentoSinIdentidadAutenticada_yEscapaElDetalle() throws Exception {
+        String email = "intento\"\n@example.invalid";
+        auditoriaService.registrarLoginFallido(email);
+
+        verify(auditoriaRepository).save(auditoriaCaptor.capture());
+        Auditoria row = auditoriaCaptor.getValue();
+        assertEquals("ANÓNIMO", row.getUsuarioEmail());
+        assertNull(row.getIdEntidad());
+        assertFalse(row.getExitoso());
+        assertEquals("LOGIN", row.getOperacion());
+        assertEquals("Usuario", row.getEntidad());
+        assertEquals("DESCONOCIDA", row.getDireccionIp());
+        var detail = new ObjectMapper().readTree(row.getDetalle());
+        assertEquals(2, detail.size());
+        assertEquals(email, detail.path("emailIntentado").asText());
+        assertEquals("CREDENCIALES_INVALIDAS", detail.path("motivo").asText());
+        assertFalse(row.getDetalle().contains("\n"), "El detalle debe ser JSON estructurado");
+    }
 
     @Test
     void testRegistrarGuardaAuditoriaCorrectamente() {

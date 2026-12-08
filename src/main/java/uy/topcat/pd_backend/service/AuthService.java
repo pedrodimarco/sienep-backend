@@ -28,28 +28,35 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final TokenBlacklistService tokenBlacklistService;
+    private final AuditoriaService auditoriaService;
 
-    @Auditable(operacion = Operacion.LOGIN, entidad = "Usuario", incluirDetalle = false)
     public LoginResponseDto login(LoginRequestDto request){
         Optional<Usuario> usuarioOpt = usuarioRepository.findByEmail(request.getEmail());
 
         if (usuarioOpt.isEmpty()){
+            auditoriaService.registrarLoginFallido(request.getEmail());
             throw new BusinessException("Credenciales inválidas.");
         }
 
         Usuario usuario = usuarioOpt.get();
 
-        if (!usuario.getActivo()){
+        if (!Boolean.TRUE.equals(usuario.getActivo())){
+            auditoriaService.registrarLoginFallido(request.getEmail());
             throw new BusinessException("El usuario está inactivo.");
         }
 
         if (!passwordEncoder.matches(request.getPassword(), usuario.getPassword())) {
+            auditoriaService.registrarLoginFallido(request.getEmail());
             throw new BusinessException("Credenciales inválidas.");
         }
 
         UsuarioPrincipal principal = UsuarioPrincipal.fromUsuario(usuario);
 
         String token = jwtService.generateToken(principal);
+
+        // La identidad proviene de las credenciales verificadas, no de una sesión previa.
+        // Si la escritura de auditoría falla, el token no se entrega al cliente.
+        auditoriaService.registrarLoginExitoso(usuario.getId(), usuario.getEmail());
 
         return new LoginResponseDto(token, usuario.getNombre());
     }

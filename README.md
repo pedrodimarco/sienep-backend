@@ -252,7 +252,11 @@ CRUD del catálogo editable de tipos de recordatorio.
 *   `GET /api/reporte/v1/pdf`: El mismo reporte descargable en PDF.
 
 ### Auditoría (`/api/auditoria/v1`)
-`GET /api/auditoria/v1`: Listado de la bitácora con **filtro por período** (`desde`/`hasta`). Los campos sensibles aparecen **enmascarados**. La auditoría se genera automáticamente vía AOP (`@Auditable`) en las operaciones de LOGIN, ALTA, MODIFICACIÓN y BAJA.
+`GET /api/auditoria/v1`: Listado de la bitácora con **filtro por período** (`desde`/`hasta`). Los campos sensibles aparecen **enmascarados**. Las operaciones anotadas de ALTA, MODIFICACIÓN, BAJA y LOGOUT se auditan vía AOP (`@Auditable`).
+
+**AUTH-03:** el LOGIN se registra explícitamente después de verificar las credenciales. Cada éxito guarda el email y el ID de la cuenta autenticada, fecha/hora, acción, resultado e IP resuelta por el servidor; una sesión Bearer previa no determina esa identidad. Los rechazos por credenciales o cuenta inactiva generan un LOGIN fallido con actor `ANÓNIMO`, sin ID de usuario, y detalle JSON limitado al `emailIntentado` (no verificado) y el motivo genérico `CREDENCIALES_INVALIDAS`. No se guardan contraseñas, hashes ni JWT.
+
+La escritura de LOGIN usa una transacción independiente. Si falla, la petición responde **500** sin entregar el token. Una petición con datos inválidos se rechaza en la validación HTTP y no genera un intento de autenticación en la bitácora. Se conserva el contrato actual de **400** para credenciales incorrectas; su unificación con **401** corresponde a AUTH-05. No requiere migración de base de datos.
 
 ---
 
@@ -286,6 +290,15 @@ SIENEP_INTEGRATION_JDBC_URL='jdbc:postgresql://localhost:5432/base_de_pruebas?cu
 ```
 
 Opcionalmente configurar `SIENEP_INTEGRATION_DB_USER` y `SIENEP_INTEGRATION_DB_PASSWORD` (por defecto, los valores de Docker del proyecto). Sin `SIENEP_INTEGRATION_JDBC_URL`, esta prueba se omite. Crea cuentas ficticias propias y las elimina al finalizar; arranca el backend en un puerto local libre, prueba sesiones simultáneas y cambios concurrentes, lo reinicia y verifica la persistencia. También comprueba la edición administrativa de contraseñas y la re-ejecución de la migración.
+
+Para verificar AUTH-03 por HTTP y consultar los registros persistidos con conexiones JDBC independientes:
+
+```bash
+SIENEP_INTEGRATION_JDBC_URL='jdbc:postgresql://localhost:5432/base_de_pruebas?currentSchema=proyecto' \
+  ./mvnw -Dtest=LoginAuditIntegrationTest test
+```
+
+Usar una **base exclusiva de pruebas**, preparada con `db`, sin tráfico concurrente. La prueba crea y elimina sus cuentas ficticias, verifica éxitos y rechazos (también con una sesión de otra cuenta), ausencia de duplicados y secretos, persistencia pese al rollback del invocador y ausencia de token cuando PostgreSQL impide guardar la auditoría. Para este último caso agrega una restricción temporal a la tabla y la elimina al finalizar. Usa las mismas variables de conexión opcionales y se omite sin `SIENEP_INTEGRATION_JDBC_URL`.
 
 ---
 
