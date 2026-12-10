@@ -56,6 +56,11 @@ public class ControlAccesoSensible {
         if (esPrivilegiado()) {
             return true;
         }
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || auth.getAuthorities().stream()
+                .noneMatch(authority -> "ROLE_ESTUDIANTE".equals(authority.getAuthority()))) {
+            return false;
+        }
         Long propio = idUsuarioAutenticado();
         return propio != null && propio.equals(idEstudiante);
     }

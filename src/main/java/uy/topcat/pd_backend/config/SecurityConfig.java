@@ -49,6 +49,7 @@ public class SecurityConfig {
                         // Rutas públicas
                         .requestMatchers(HttpMethod.POST, "/api/auth/v1/login", "/api/auth/v1/logout").permitAll()
                         .requestMatchers(HttpMethod.PUT, "/api/auth/v1/password").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/auth/v1/me").authenticated()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/error").permitAll()
 
@@ -93,8 +94,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.DELETE, "/api/instancia/v1/**")
                         .hasAnyRole("ADMIN", "FUNCIONARIO")
 
-                        // Todo lo demás requiere autenticación
-                        .anyRequest().authenticated())
+                        // INVITADO y roles personalizados no heredan acceso por autenticarse.
+                        // Los permisos de roles personalizados se implementarán en ADM-01.
+                        .requestMatchers("/api/**").hasAnyRole("ADMIN", "FUNCIONARIO", "ESTUDIANTE")
+                        .anyRequest().denyAll())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                 .build();
     }

@@ -11,6 +11,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import uy.topcat.pd_backend.model.Usuario;
+import uy.topcat.pd_backend.model.Rol;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -41,6 +42,10 @@ class JwtAuthenticationFilterTest {
         usuario.setNombre("Ana");
         usuario.setPassword("hashed");
         usuario.setActivo(true);
+        Rol rol = new Rol();
+        rol.setNombre("ESTUDIANTE");
+        rol.setActivo(true);
+        usuario.setRol(rol);
         UsuarioPrincipal principal = UsuarioPrincipal.fromUsuario(usuario);
 
         UserDetailsService userDetailsService = mock(UserDetailsService.class);

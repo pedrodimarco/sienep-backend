@@ -19,6 +19,7 @@ public class UsuarioDetailService implements UserDetailsService {
     public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
         return usuarioRepository.findByEmailAndActivoTrue(email)
                 .map(UsuarioPrincipal::fromUsuario)
+                .filter(UsuarioPrincipal::isEnabled)
                 .orElseThrow(() -> new UsernameNotFoundException("Usuario no encontrado"));
     }
 }

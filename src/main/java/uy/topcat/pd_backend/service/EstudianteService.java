@@ -19,6 +19,7 @@ import uy.topcat.pd_backend.mapper.EstudianteMapper;
 import uy.topcat.pd_backend.model.Estudiante;
 import uy.topcat.pd_backend.repository.EstudianteRepository;
 import uy.topcat.pd_backend.repository.UsuarioRepository;
+import uy.topcat.pd_backend.repository.RolRepository;
 import uy.topcat.pd_backend.security.ControlAccesoSensible;
 
 @Service
@@ -27,10 +28,12 @@ public class EstudianteService {
 
     private final EstudianteRepository estudianteRepository;
     private final UsuarioRepository usuarioRepository;
+    private final RolRepository rolRepository;
     private final EstudianteMapper estudianteMapper;
     private final ControlAccesoSensible controlAccesoSensible;
     private final PasswordEncoder passwordEncoder;
 
+    @Transactional
     @Auditable(operacion = Operacion.ALTA, entidad = "Estudiante")
     public EstudianteResponseDto crear(EstudianteDto estudianteDto) {
         if (estudianteRepository.existsByCedula(estudianteDto.getCedula())) {
@@ -45,6 +48,9 @@ public class EstudianteService {
         String encode = passwordEncoder.encode(estudianteDto.getPassword());
         estudiante.setPassword(encode);
         estudiante.setActivo(true);
+        estudiante.setRol(rolRepository.findByNombre("ESTUDIANTE")
+                .filter(rol -> Boolean.TRUE.equals(rol.getActivo()))
+                .orElseThrow(() -> new BusinessException("El rol ESTUDIANTE no está disponible.")));
 
         Estudiante save = estudianteRepository.save(estudiante);
         return controlAccesoSensible.aplicar(estudianteMapper.toResponse(save));

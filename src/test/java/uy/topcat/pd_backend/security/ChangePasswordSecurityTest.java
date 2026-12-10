@@ -45,6 +45,7 @@ import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /** Prueba HTTP con filtros JWT, BCrypt, servicio y aspecto reales; sin escribir en PostgreSQL. */
@@ -121,6 +122,7 @@ class ChangePasswordSecurityTest {
         otra.setId(99L);
         otra.setEmail("otra@example.com");
         otra.setActivo(true);
+        otra.setRol(usuario.getRol());
         when(usuarioRepository.findByEmailAndActivoTrue(otra.getEmail())).thenReturn(Optional.of(otra));
         String otraSesion = jwtService.generateToken(UsuarioPrincipal.fromUsuario(otra));
 
@@ -177,7 +179,39 @@ class ChangePasswordSecurityTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"ADMIN", "FUNCIONARIO", "ESTUDIANTE"})
+    @ValueSource(strings = {"ADMIN", "FUNCIONARIO", "ESTUDIANTE", "INVITADO"})
+    void rolDesactivado_rechazaSesionAnteriorYNuevoLogin(String rol) throws Exception {
+        usuario.getRol().setNombre(rol);
+        String auth = bearer();
+        usuario.getRol().setActivo(false);
+        mvc.perform(get("/api/auth/v1/me").header(HttpHeaders.AUTHORIZATION, auth))
+                .andExpect(status().isUnauthorized());
+        verifyNoInteractions(auditoriaService);
+        mvc.perform(post("/api/auth/v1/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("email", usuario.getEmail(), "password", CURRENT))))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.token").doesNotExist());
+        verify(auditoriaService).registrarLoginFallido(usuario.getEmail());
+        verifyNoMoreInteractions(auditoriaService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"INVITADO", "COORDINADOR"})
+    void invitadoYPersonalizado_soloConsultanSuCuenta_yNoHeredanAcceso(String rol) throws Exception {
+        usuario.getRol().setNombre(rol);
+        String auth = bearer();
+        mvc.perform(get("/api/auth/v1/me").header(HttpHeaders.AUTHORIZATION, auth).param("id", "999"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(42))
+                .andExpect(jsonPath("$.rol").value(rol)).andExpect(jsonPath("$.password").doesNotExist())
+                .andExpect(jsonPath("$.versionCredenciales").doesNotExist());
+        for (String path : java.util.List.of("/api/estudiante/v1", "/api/rol/v1", "/api/instancia/v1",
+                "/api/reporte/v1", "/api/auditoria/v1", "/api/permiso/v1", "/api/no-configurada")) {
+            mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, auth)).andExpect(status().isForbidden());
+        }
+        verifyNoInteractions(auditoriaService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ADMIN", "FUNCIONARIO", "ESTUDIANTE", "INVITADO"})
     void cambiaPasswordPropiaParaCualquierRol_yAuditaSinCredenciales(String rol) throws Exception {
         usuario.getRol().setNombre(rol);
 

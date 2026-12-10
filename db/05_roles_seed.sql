@@ -6,7 +6,8 @@ SET SEARCH_PATH TO proyecto;
 INSERT INTO roles (nombre, activo)
 VALUES ('ADMIN', true),
        ('FUNCIONARIO', true),
-       ('ESTUDIANTE', true)
+       ('ESTUDIANTE', true),
+       ('INVITADO', true)
 ON CONFLICT (nombre) DO NOTHING;
 
 -- =====================================================
@@ -14,13 +15,15 @@ ON CONFLICT (nombre) DO NOTHING;
 -- El rol vive en usuarios.id_rol: solo el estudiante lleva además ficha en
 -- 'estudiantes'. Admin y funcionario NO son estudiantes.
 -- =====================================================
-INSERT INTO usuarios (cedula, nombre, apellido, email, password, activo)
-VALUES ('5.000.001-1', 'Fede', 'Funcionario', 'funcionario@example.com',
-        '$2b$10$vhJ3MD5DReAzs9/QZXUH/OzelrGJ4sTVchyv6SQP.UqDf2m5BGxZ2', true),
-       ('5.000.002-2', 'Ana', 'Admin', 'admin@example.com',
-        '$2b$10$vhJ3MD5DReAzs9/QZXUH/OzelrGJ4sTVchyv6SQP.UqDf2m5BGxZ2', true),
-       ('5.000.003-3', 'Esteban', 'Estudiante', 'estudiante@example.com',
-        '$2b$10$vhJ3MD5DReAzs9/QZXUH/OzelrGJ4sTVchyv6SQP.UqDf2m5BGxZ2', true)
+INSERT INTO usuarios (cedula, nombre, apellido, email, password, activo, id_rol)
+SELECT v.cedula, v.nombre, v.apellido, v.email,
+       '$2b$10$vhJ3MD5DReAzs9/QZXUH/OzelrGJ4sTVchyv6SQP.UqDf2m5BGxZ2', true, r.id_rol
+FROM (VALUES
+       ('5.000.001-1', 'Fede', 'Funcionario', 'funcionario@example.com', 'FUNCIONARIO'),
+       ('5.000.002-2', 'Ana', 'Admin', 'admin@example.com', 'ADMIN'),
+       ('5.000.003-3', 'Esteban', 'Estudiante', 'estudiante@example.com', 'ESTUDIANTE')
+) AS v(cedula, nombre, apellido, email, rol)
+JOIN roles r ON r.nombre = v.rol
 ON CONFLICT (email) DO NOTHING;
 
 UPDATE usuarios u

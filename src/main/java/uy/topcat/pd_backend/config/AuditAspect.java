@@ -12,6 +12,8 @@ import org.aspectj.lang.annotation.Aspect;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import uy.topcat.pd_backend.annotation.Auditable;
@@ -26,6 +28,8 @@ import java.util.Set;
 
 @Aspect
 @Component
+// Envolver el interceptor transaccional: auditar después del commit o del rollback.
+@Order(Ordered.LOWEST_PRECEDENCE - 1)
 public class AuditAspect {
 
     private static final Set<String> CAMPOS_SENSIBLES = Set.of("password", "contrase", "clave", "secret", "token");

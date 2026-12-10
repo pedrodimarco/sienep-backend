@@ -15,6 +15,7 @@ class UsuarioPrincipalTest {
     private Rol rol(String nombre) {
         Rol rol = new Rol();
         rol.setNombre(nombre);
+        rol.setActivo(true);
         return rol;
     }
 
@@ -63,16 +64,34 @@ class UsuarioPrincipalTest {
     }
 
     @Test
-    void sinRol_caeEnEstudianteQueEsElMenosPrivilegiado() {
-        assertEquals(List.of("ESTUDIANTE"), UsuarioPrincipal.fromUsuario(usuario(null)).getRoleNames());
-        assertEquals(List.of("ESTUDIANTE"), UsuarioPrincipal.fromUsuario(usuario(rol(null))).getRoleNames());
-        assertEquals(List.of("ESTUDIANTE"), UsuarioPrincipal.fromUsuario(usuario(rol("  "))).getRoleNames());
+    void sinRolONombreValido_noOtorgaAutoridadesNiPermiteAcceso() {
+        for (Usuario usuario : List.of(usuario(null), usuario(rol(null)), usuario(rol("  ")))) {
+            var principal = UsuarioPrincipal.fromUsuario(usuario);
+            assertTrue(principal.getAuthorities().isEmpty());
+            assertFalse(principal.isEnabled());
+        }
     }
 
     @Test
-    void rolDesconocido_caeEnEstudiante() {
-        assertEquals(List.of("ESTUDIANTE"),
+    void rolPersonalizado_noHeredaPermisosDeEstudiante() {
+        assertEquals(List.of("SUPERUSUARIO"),
                 UsuarioPrincipal.fromUsuario(usuario(rol("SUPERUSUARIO"))).getRoleNames());
+    }
+
+    @Test
+    void rolInactivoNoOtorgaAutoridades_inclusoSiSeLlamaAdmin() {
+        Rol rol = rol("ADMIN");
+        rol.setActivo(false);
+        var principal = UsuarioPrincipal.fromUsuario(usuario(rol));
+        assertFalse(principal.isEnabled());
+        assertTrue(principal.getAuthorities().isEmpty());
+    }
+
+    @Test
+    void invitadoConservaSoloSuRol() {
+        var principal = UsuarioPrincipal.fromUsuario(usuario(rol("INVITADO")));
+        assertTrue(principal.isEnabled());
+        assertEquals(List.of("INVITADO"), principal.getRoleNames());
     }
 
     @Test
