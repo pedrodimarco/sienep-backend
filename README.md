@@ -182,7 +182,7 @@ Cada usuario tiene **un único rol explícito** en `usuarios.id_rol`, con FK y `
 
 **ADMIN, FUNCIONARIO, ESTUDIANTE e INVITADO** son roles del sistema: no se pueden renombrar, desactivar ni eliminar. Los nombres se reservan sin distinguir espacios exteriores ni mayúsculas. La API valida estas reglas y PostgreSQL protege la identidad/estado de esos roles incluso frente a UPDATE/DELETE directos. Los roles personalizados mantienen su nombre al autenticar; no heredan autoridades de ESTUDIANTE. Sus permisos funcionales siguen pendientes de ADM-01, por lo que por ahora solo acceden a su propia cuenta y contraseña.
 
-El aspecto de auditoría envuelve el interceptor transaccional de los servicios: registra el resultado después del commit o rollback. Así, los intentos rechazados de modificar roles protegidos conservan su evidencia en la bitácora.
+`TransactionConfig` establece explícitamente que la transacción de negocio envuelva al aspecto de auditoría. En los servicios transaccionales, el cambio y su auditoría exitosa se confirman juntos: si falla la auditoría, también se revierte el cambio. Los intentos fallidos se registran mediante `registrarFallo` con `REQUIRES_NEW`, para conservar su evidencia aunque la operación principal se revierta. Si también falla ese registro, se conserva la excepción original y se emite un error técnico sin incluir credenciales.
 
 **INVITADO es una cuenta autenticada**, con acceso a `GET /api/auth/v1/me`, cambio de contraseña y logout. No puede consultar estudiantes, instancias, archivos, catálogos, reportes ni auditoría. Esas peticiones responden **403**. La administración del rol de otros usuarios corresponde a ADM-02 y no se incorpora en este cambio. El alta existente de estudiantes asigna ESTUDIANTE explícitamente.
 
@@ -329,6 +329,8 @@ SIENEP_INTEGRATION_JDBC_URL='jdbc:postgresql://localhost:5432/base_de_pruebas?cu
 ```
 
 Requiere una **base exclusiva de pruebas sin tráfico concurrente**, con todos los scripts de `db` aplicados y permisos para modificar su esquema. Comprueba protección de roles vía API y SQL, alcance de INVITADO, alta de estudiantes con rol explícito, cambio de contraseña/logout y pérdida de acceso de tokens existentes tras desactivar/cambiar el rol. Simula cuentas antiguas sin rol dentro de una transacción que revierte por completo, ejecutando la migración dos veces y verificando asignaciones y credenciales. Sin `SIENEP_INTEGRATION_JDBC_URL`, se omite. Usa las mismas variables opcionales de conexión.
+
+La regresión `AuditAtomicityIntegrationTest` usa la misma configuración y base aislada. Para ejecutarla junto con roles, usar `-Dtest=RoleAccessIntegrationTest,AuditAtomicityIntegrationTest`. Provoca fallos reales del INSERT de auditoría exitosa y, en otro caso, de ambas auditorías; verifica **500 sin cambios de hash/versión, sesión anterior vigente**, persistencia independiente del fallo cuando la base lo permite y recuperación normal al quitar la restricción.
 
 ---
 

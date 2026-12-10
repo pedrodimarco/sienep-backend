@@ -284,9 +284,9 @@ class ChangePasswordSecurityTest {
 
         assertTrue(passwordEncoder.matches(CURRENT, usuario.getPassword()));
         verify(usuarioRepository, never()).save(any());
-        verify(auditoriaService).registrar(eq(usuario.getEmail()), eq("MODIFICACION"),
+        verify(auditoriaService).registrarFallo(eq(usuario.getEmail()), eq("MODIFICACION"),
                 eq("Usuario"), isNull(), eq("{\"error\":\"La operación no pudo completarse\"}"),
-                anyString(), eq(false));
+                anyString());
     }
 
     @ParameterizedTest
@@ -375,8 +375,8 @@ class ChangePasswordSecurityTest {
                 .andExpect(status().isInternalServerError())
                 .andExpect(content().string(not(containsString(CURRENT))))
                 .andExpect(content().string(not(containsString(NEW))));
-        verify(auditoriaService).registrar(eq(usuario.getEmail()), eq("MODIFICACION"), eq("Usuario"),
-                isNull(), eq("{\"error\":\"La operación no pudo completarse\"}"), anyString(), eq(false));
+        verify(auditoriaService).registrarFallo(eq(usuario.getEmail()), eq("MODIFICACION"), eq("Usuario"),
+                isNull(), eq("{\"error\":\"La operación no pudo completarse\"}"), anyString());
     }
 
     private String bearer() {

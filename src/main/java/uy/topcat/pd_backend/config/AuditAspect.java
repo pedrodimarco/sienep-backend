@@ -6,6 +6,8 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
@@ -28,10 +30,11 @@ import java.util.Set;
 
 @Aspect
 @Component
-// Envolver el interceptor transaccional: auditar después del commit o del rollback.
-@Order(Ordered.LOWEST_PRECEDENCE - 1)
+// Dentro de TransactionConfig: la auditoría exitosa participa en la transacción de negocio.
+@Order(Ordered.LOWEST_PRECEDENCE)
 public class AuditAspect {
 
+    private static final Logger LOG = LoggerFactory.getLogger(AuditAspect.class);
     private static final Set<String> CAMPOS_SENSIBLES = Set.of("password", "contrase", "clave", "secret", "token");
     private static final String VALOR_ENMASCARADO = "***";
 
@@ -76,8 +79,17 @@ public class AuditAspect {
             String detalleError = auditable.incluirDetalle()
                     ? "{\"error\": \"" + sanitizar(e.getMessage()) + "\"}"
                     : "{\"error\":\"La operación no pudo completarse\"}";
-            auditoriaService.registrar(usuarioEmail, auditable.operacion().name(), entidad,
-                    null, detalleError, direccionIp, false);
+            try {
+                auditoriaService.registrarFallo(usuarioEmail, auditable.operacion().name(), entidad,
+                        null, detalleError, direccionIp);
+            } catch (Exception errorAuditoria) {
+                // Conservar el error original y no exponer mensajes que puedan contener credenciales.
+                if (errorAuditoria != e) {
+                    e.addSuppressed(errorAuditoria);
+                }
+                LOG.error("No se pudo persistir la auditoría fallida de {} en {}",
+                        auditable.operacion().name(), entidad);
+            }
             throw e;
         }
     }

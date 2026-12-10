@@ -44,6 +44,12 @@ public class AuditoriaService {
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void registrarFallo(String usuarioEmail, String operacion, String entidad, Long idEntidad,
+                               String detalle, String direccionIp) {
+        registrar(usuarioEmail, operacion, entidad, idEntidad, detalle, direccionIp, false);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void registrarLoginExitoso(Long idUsuario, String emailAutenticado) {
         registrar(emailAutenticado, "LOGIN", "Usuario", idUsuario, "{}", ipLogin(), true);
     }
