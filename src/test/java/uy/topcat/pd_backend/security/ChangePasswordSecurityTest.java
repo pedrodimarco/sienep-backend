@@ -1,7 +1,6 @@
 package uy.topcat.pd_backend.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -67,7 +66,7 @@ class ChangePasswordSecurityTest {
     @EnableAspectJAutoProxy(proxyTargetClass = true)
     @Import({SecurityConfig.class, AuthController.class, AuthService.class,
             UsuarioDetailService.class, JwtService.class, JwtAuthenticationFilter.class,
-            TokenBlacklistService.class, AuditAspect.class, GlobalExceptionHandler.class})
+            AuditAspect.class, GlobalExceptionHandler.class})
     static class TestConfig {
         @Bean
         UsuarioRepository usuarioRepository() {
@@ -77,6 +76,11 @@ class ChangePasswordSecurityTest {
         @Bean
         AuditoriaService auditoriaService() {
             return mock(AuditoriaService.class);
+        }
+
+        @Bean
+        TokenBlacklistService tokenBlacklistService() {
+            return mock(TokenBlacklistService.class);
         }
     }
 
@@ -94,7 +98,7 @@ class ChangePasswordSecurityTest {
 
     @BeforeEach
     void setUp() {
-        reset(usuarioRepository, auditoriaService);
+        reset(usuarioRepository, auditoriaService, blacklist);
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         Rol rol = new Rol();
         rol.setNombre("ESTUDIANTE");
@@ -349,7 +353,7 @@ class ChangePasswordSecurityTest {
     @Test
     void tokenRevocado_rechazaAntesDeCambiarPassword() throws Exception {
         String token = jwtService.generateToken(UsuarioPrincipal.fromUsuario(usuario));
-        blacklist.revocar(jwtService.extractJti(token), Instant.now().plusSeconds(600));
+        when(blacklist.estaRevocado(jwtService.extractJti(token))).thenReturn(true);
         mvc.perform(put(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON).content(body(CURRENT, NEW)))
                 .andExpect(status().isUnauthorized());

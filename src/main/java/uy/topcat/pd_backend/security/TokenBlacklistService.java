@@ -1,46 +1,56 @@
 package uy.topcat.pd_backend.security;
 
 import java.time.Instant;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import lombok.RequiredArgsConstructor;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import uy.topcat.pd_backend.repository.TokenRevocadoRepository;
 
 @Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
 public class TokenBlacklistService {
 
-    private final Map<String, Instant> revocados = new ConcurrentHashMap<>();
+    private final TokenRevocadoRepository tokenRevocadoRepository;
 
+    @Transactional
     public void revocar(String jti, Instant expiracion) {
-        revocados.put(jti, expiracion);
+        if (jti == null || jti.isBlank() || expiracion == null) {
+            throw new IllegalArgumentException("La revocación requiere un identificador y una expiración válidos.");
+        }
+        if (expiracion.isAfter(Instant.now())) {
+            tokenRevocadoRepository.revocar(hashJti(jti), expiracion);
+        }
     }
 
     public boolean estaRevocado(String jti) {
-        if (jti == null) {
+        if (jti == null || jti.isBlank()) {
             return false;
         }
-
-        Instant expiracion = revocados.get(jti);
-
-        if (expiracion == null) {
-            return false;
-        }
-
-        if (expiracion.isBefore(Instant.now())) {
-            revocados.remove(jti);
-            return false;
-        }
-
-        return true;
+        return tokenRevocadoRepository.existsByJtiHashAndExpiracionAfter(hashJti(jti), Instant.now());
     }
 
-    public int cantidadRevocados() {
-        return revocados.size();
+    public long cantidadRevocados() {
+        return tokenRevocadoRepository.countByExpiracionAfter(Instant.now());
     }
 
+    @Transactional
     @Scheduled(fixedRateString = "${app.scheduler.limpieza-tokens-ms:900000}")
     public void limpiarExpirados() {
-        Instant ahora = Instant.now();
-        revocados.entrySet().removeIf(entrada -> entrada.getValue().isBefore(ahora));
+        tokenRevocadoRepository.eliminarExpirados(Instant.now());
+    }
+
+    private String hashJti(String jti) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(jti.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 no está disponible.", e);
+        }
     }
 }

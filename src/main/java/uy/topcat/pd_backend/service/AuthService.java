@@ -88,6 +88,7 @@ public class AuthService {
         usuarioRepository.save(usuario);
     }
 
+    @Transactional
     @Auditable(operacion = Operacion.LOGOUT, entidad = "Usuario", incluirDetalle = false)
     public void logout(String token) {
         if (token == null || token.isBlank()) {

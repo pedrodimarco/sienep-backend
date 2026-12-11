@@ -147,7 +147,7 @@ Los controllers y DTOs están documentados con anotaciones `@Tag`, `@Operation` 
 La API usa **JWT Bearer tokens** y contraseñas cifradas con **BCrypt**. Excepto los endpoints públicos, todas las rutas exigen el header `Authorization: Bearer <token>`.
 
 *   **`POST /api/auth/v1/login`**: Inicia sesión con `email` + `password` y devuelve el token JWT.
-*   **`POST /api/auth/v1/logout`**: Revoca el token enviado en el header (blacklist), aunque no haya expirado.
+*   **`POST /api/auth/v1/logout`**: Revoca el token enviado en el header en PostgreSQL, aunque no haya expirado. Responde **200** al completar el cierre; se puede repetir con el mismo token.
 *   **`GET /api/auth/v1/me`**: Consulta exclusivamente la cuenta autenticada. Devuelve `id`, `nombre`, `apellido`, `email` y `rol` (un único nombre); no recibe un ID de usuario ni devuelve credenciales.
 *   **`PUT /api/auth/v1/password`** (AUTH-01 / RF03): Cambia la contraseña propia. Requiere un JWT válido para cualquier tipo de cuenta activa; la identidad se toma del token.
 
@@ -164,7 +164,7 @@ La nueva contraseña debe tener entre 8 y 20 caracteres y ser distinta de la act
 
 **AUTH-02:** cada JWT incluye `userId` y `credentialVersion`. En cada petición se comparan con la cuenta activa cargada de PostgreSQL. El cambio de contraseña incrementa `usuarios.version_credenciales` en la misma transacción que guarda el hash; todos los tokens anteriores, incluido el usado para cambiarla, pasan a responder **401** en rutas protegidas. Es necesario iniciar sesión nuevamente. Las sesiones de otras cuentas siguen vigentes.
 
-La edición administrativa de estudiantes también incrementa la versión al guardar su contraseña. Las modificaciones de cuentas se serializan con un bloqueo de la fila de usuario para evitar actualizaciones concurrentes que restauren una versión o contraseña anterior. La versión se conserva al reiniciar el backend. El logout individual sigue usando la blacklist; su persistencia corresponde a AUTH-04.
+La edición administrativa de estudiantes también incrementa la versión al guardar su contraseña. Las modificaciones de cuentas se serializan con un bloqueo de la fila de usuario para evitar actualizaciones concurrentes que restauren una versión o contraseña anterior. La versión se conserva al reiniciar el backend. El logout individual usa las revocaciones persistentes de AUTH-04.
 
 ### Migración de credenciales para bases existentes
 
@@ -175,6 +175,22 @@ docker exec -i postgres_sienep psql -U sienep_user -d sienep -v ON_ERROR_STOP=1 
 ```
 
 La migración es re-ejecutable: agrega una columna `BIGINT NOT NULL DEFAULT 0`, conserva las contraseñas y las versiones existentes y mantiene `ddl-auto=validate`. Las bases nuevas la reciben en la inicialización de Docker. Los JWT emitidos antes de AUTH-02, sin los nuevos claims, se rechazan y requieren un nuevo login.
+
+### Logout persistente (AUTH-04)
+
+`proyecto.tokens_revocados` guarda exclusivamente el **hash SHA-256 del `jti` y su vencimiento**, sin almacenar el JWT ni el identificador en claro. Cada petición autenticada consulta esta tabla; una revocación se comparte entre instancias conectadas a la misma base y sigue vigente después de reiniciar el backend. El logout afecta únicamente al token enviado: otras sesiones del usuario y de otras cuentas siguen vigentes.
+
+La inserción es atómica e idempotente, también ante peticiones simultáneas. Un reintento nunca acorta el vencimiento ya registrado. Revocación y auditoría exitosa se confirman en la misma transacción: si falla cualquiera de ellas, responde **500** y no confirma el logout. Si falla la consulta de revocaciones, el filtro no autentica la petición; una ruta protegida responde **401**.
+
+Las revocaciones vencidas dejan de bloquear inmediatamente y una tarea las elimina cada 15 minutos, configurable con `app.scheduler.limpieza-tokens-ms`. Esto no habilita el JWT vencido: la validación de su expiración se mantiene. Cerrar una sesión con un token firmado ya vencido responde **200** sin agregarlo a la tabla.
+
+En una base existente, después de las migraciones 11 y 12 y antes de iniciar esta versión, ejecutar:
+
+```bash
+docker exec -i postgres_sienep psql -U sienep_user -d sienep -v ON_ERROR_STOP=1 < db/13_tokens_revocados.sql
+```
+
+La migración agrega tabla e índice y puede repetirse sin perder revocaciones. Las bases nuevas la reciben al inicializar Docker. Las revocaciones que solo existían en memoria antes de AUTH-04 no pueden recuperarse al actualizar; la persistencia se aplica a los logout realizados con esta versión.
 
 ### Roles obligatorios y protegidos (AUTH-05)
 
@@ -301,7 +317,7 @@ Para verificar AUTH-01 sin ejecutar las integraciones que requieren PostgreSQL:
 ./mvnw -Dtest=ChangePasswordSecurityTest,AuthServiceTest,AuthControllerTest,AuditAspectTest test
 ```
 
-`ChangePasswordSecurityTest` usa HTTP simulado con la cadena real de Spring Security, JWT, BCrypt, el servicio y el aspecto de auditoría; solo simula persistencia y escritura de auditoría. Cubre los tres roles preexistentes, cambio de contraseña y login posterior, validación, cuenta inactiva, tokens ausentes/inválidos/vencidos/revocados y ausencia de credenciales en respuestas y auditoría.
+`ChangePasswordSecurityTest` usa HTTP simulado con la cadena real de Spring Security, JWT, BCrypt, el servicio y el aspecto de auditoría; simula persistencia, consulta de revocaciones y escritura de auditoría. Cubre los tres roles preexistentes, cambio de contraseña y login posterior, validación, cuenta inactiva, tokens ausentes/inválidos/vencidos/revocados y ausencia de credenciales en respuestas y auditoría.
 
 `JwtServiceTest` y `ChangePasswordSecurityTest` verifican la invalidación de varias sesiones, tokens sin versión, identidad estable de cuenta y aceptación de tokens nuevos. Para probar AUTH-02 contra PostgreSQL real, indicar explícitamente una base de pruebas preparada con los scripts de `db`:
 
@@ -320,6 +336,15 @@ SIENEP_INTEGRATION_JDBC_URL='jdbc:postgresql://localhost:5432/base_de_pruebas?cu
 ```
 
 Usar una **base exclusiva de pruebas**, preparada con `db`, sin tráfico concurrente. La prueba crea y elimina sus cuentas ficticias, verifica éxitos y rechazos (también con una sesión de otra cuenta), ausencia de duplicados y secretos, persistencia pese al rollback del invocador y ausencia de token cuando PostgreSQL impide guardar la auditoría. Para este último caso agrega una restricción temporal a la tabla y la elimina al finalizar. Usa las mismas variables de conexión opcionales y se omite sin `SIENEP_INTEGRATION_JDBC_URL`.
+
+Para verificar AUTH-04 con HTTP y PostgreSQL reales:
+
+```bash
+SIENEP_INTEGRATION_JDBC_URL='jdbc:postgresql://localhost:5432/base_de_pruebas?currentSchema=proyecto' \
+  ./mvnw -Dtest=PersistentLogoutIntegrationTest test
+```
+
+Requiere una **base exclusiva de pruebas sin tráfico concurrente**, con todos los scripts de `db` aplicados y permisos para modificar su esquema. Comprueba revocación entre dos instancias y después de reiniciarlas, sesiones no afectadas, logout repetido y concurrente, almacenamiento sin JWT ni `jti` en claro, re-ejecución de la migración y limpieza de vencidos. Provoca fallos reales de persistencia y auditoría para verificar **500 sin revocación parcial**, y luego recupera el logout. Crea y elimina sus cuentas y revocaciones; los eventos anónimos de logout repetidos/vencidos pueden permanecer en esta base descartable. Usa las mismas variables opcionales de conexión y se omite sin `SIENEP_INTEGRATION_JDBC_URL`.
 
 Para verificar AUTH-05 con HTTP y PostgreSQL reales:
 

@@ -47,7 +47,8 @@ TRUNCATE TABLE
   grupos,
   carreras,
   itr,
-  auditoria
+  auditoria,
+  tokens_revocados
 RESTART IDENTITY CASCADE;
 
 -- ----------------------------------------------------------------------
