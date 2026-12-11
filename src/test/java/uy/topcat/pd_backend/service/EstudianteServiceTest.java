@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import uy.topcat.pd_backend.repository.RolRepository;
+import uy.topcat.pd_backend.model.Rol;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import uy.topcat.pd_backend.dto.EstudianteDto;
@@ -32,6 +34,9 @@ class EstudianteServiceTest {
 
     @Mock
     private UsuarioRepository usuarioRepository;
+
+    @Mock
+    private RolRepository rolRepository;
 
     @Mock
     private EstudianteMapper estudianteMapper;
@@ -85,6 +90,10 @@ class EstudianteServiceTest {
         when(estudianteRepository.existsByCedula(any())).thenReturn(false);
         when(estudianteRepository.existsByEmail(any())).thenReturn(false);
         when(estudianteMapper.toEntity(dto)).thenReturn(entidad);
+        Rol rol = new Rol();
+        rol.setNombre("ESTUDIANTE");
+        rol.setActivo(true);
+        when(rolRepository.findByNombre("ESTUDIANTE")).thenReturn(Optional.of(rol));
         when(estudianteRepository.save(entidad)).thenReturn(entidad);
         when(estudianteMapper.toResponse(entidad)).thenReturn(response);
         aplicarDevuelveElMismo();
@@ -93,6 +102,7 @@ class EstudianteServiceTest {
 
         assertSame(response, resultado);
         assertTrue(entidad.getActivo(), "el estudiante nuevo debe quedar activo");
+        assertSame(rol, entidad.getRol(), "El rol debe persistirse explícitamente");
         verify(estudianteRepository).save(entidad);
     }
 
@@ -207,6 +217,10 @@ class EstudianteServiceTest {
         when(estudianteRepository.existsByCedula(any())).thenReturn(false);
         when(estudianteRepository.existsByEmail(any())).thenReturn(false);
         when(estudianteMapper.toEntity(dto)).thenReturn(entidad);
+        Rol rol = new Rol();
+        rol.setNombre("ESTUDIANTE");
+        rol.setActivo(true);
+        when(rolRepository.findByNombre("ESTUDIANTE")).thenReturn(Optional.of(rol));
         when(estudianteRepository.save(entidad)).thenReturn(entidad);
         when(estudianteMapper.toResponse(entidad)).thenReturn(new EstudianteResponseDto());
         when(passwordEncoder.encode("ClaveInicial1")).thenReturn("$2a$hashSimulado");

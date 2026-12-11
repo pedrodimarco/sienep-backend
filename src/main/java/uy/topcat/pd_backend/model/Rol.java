@@ -11,6 +11,7 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.Locale;
 
 @Getter
 @Setter
@@ -18,6 +19,12 @@ import java.util.Set;
 @NoArgsConstructor
 @Table(name = "roles", schema = "proyecto")
 public class Rol implements Serializable {
+
+    public static final Set<String> NOMBRES_SISTEMA = Set.of("ADMIN", "FUNCIONARIO", "ESTUDIANTE", "INVITADO");
+
+    public boolean esSistema() {
+        return nombre != null && NOMBRES_SISTEMA.contains(nombre.trim().toUpperCase(Locale.ROOT));
+    }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

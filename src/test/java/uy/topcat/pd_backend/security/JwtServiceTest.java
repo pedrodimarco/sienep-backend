@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import uy.topcat.pd_backend.model.Usuario;
+import uy.topcat.pd_backend.model.Rol;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -94,6 +95,10 @@ class JwtServiceTest {
         usuario.setId(id);
         usuario.setEmail(email);
         usuario.setActivo(true);
+        Rol rol = new Rol();
+        rol.setNombre("ESTUDIANTE");
+        rol.setActivo(true);
+        usuario.setRol(rol);
         usuario.setVersionCredenciales(version);
         return usuario;
     }

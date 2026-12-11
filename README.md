@@ -48,12 +48,13 @@ Los scripts de inicialización de la base de datos están organizados directamen
 *   **[db/02_tables_creation.sql](db/02_tables_creation.sql)**: Crea las tablas del modelo (16 tablas: usuarios, estudiantes, catálogos, instancias, recordatorios, archivos, involucrados, rol/permiso, etc.).
 *   **[db/03_seed_data.sql](db/03_seed_data.sql)**: Carga datos iniciales (estudiantes de prueba).
 *   **[db/04_auditoria.sql](db/04_auditoria.sql)**: Tabla de auditoría/bitácora.
-*   **[db/05_roles_seed.sql](db/05_roles_seed.sql)**: Roles preexistentes (ADMIN, FUNCIONARIO, ESTUDIANTE).
+*   **[db/05_roles_seed.sql](db/05_roles_seed.sql)**: Roles preexistentes (ADMIN, FUNCIONARIO, ESTUDIANTE e INVITADO).
 *   **[db/06_permisos_seed.sql](db/06_permisos_seed.sql)**: Permisos y mapeo Rol ↔ Permiso (idempotente).
 *   **[db/07_recordatorios.sql](db/07_recordatorios.sql)**: Recurrencia (`frecuencia`, `fecha_fin`) y tipo en los recordatorios.
 *   **[db/08_tipos_recordatorio.sql](db/08_tipos_recordatorio.sql)**: Tipos de recordatorio configurables (catálogo editable, RF38-RF40).
 *   **[db/10_rol_en_usuarios.sql](db/10_rol_en_usuarios.sql)**: El rol pasa a vivir en `usuarios` (en lugar de `estudiantes`).
 *   **[db/11_version_credenciales.sql](db/11_version_credenciales.sql)**: Versión persistente de credenciales para invalidar sesiones al cambiar contraseña (AUTH-02).
+*   **[db/12_roles_base_y_acceso.sql](db/12_roles_base_y_acceso.sql)**: Rol obligatorio y protección de roles del sistema (AUTH-05).
 *   **[db/97_demo_reset.sql](db/97_demo_reset.sql)** y **[db/99_demo_seed.sql](db/99_demo_seed.sql)**: Reset total y datos de demostración (actores con contraseña conocida `Cambiar123`).
 
 Docker ejecutará estos scripts de forma alfabética al inicializar el contenedor gracias al montaje configurado en tu `docker-compose.yml`:
@@ -147,6 +148,7 @@ La API usa **JWT Bearer tokens** y contraseñas cifradas con **BCrypt**. Excepto
 
 *   **`POST /api/auth/v1/login`**: Inicia sesión con `email` + `password` y devuelve el token JWT.
 *   **`POST /api/auth/v1/logout`**: Revoca el token enviado en el header (blacklist), aunque no haya expirado.
+*   **`GET /api/auth/v1/me`**: Consulta exclusivamente la cuenta autenticada. Devuelve `id`, `nombre`, `apellido`, `email` y `rol` (un único nombre); no recibe un ID de usuario ni devuelve credenciales.
 *   **`PUT /api/auth/v1/password`** (AUTH-01 / RF03): Cambia la contraseña propia. Requiere un JWT válido para cualquier tipo de cuenta activa; la identidad se toma del token.
 
 El cambio de contraseña recibe únicamente estos campos:
@@ -174,6 +176,24 @@ docker exec -i postgres_sienep psql -U sienep_user -d sienep -v ON_ERROR_STOP=1 
 
 La migración es re-ejecutable: agrega una columna `BIGINT NOT NULL DEFAULT 0`, conserva las contraseñas y las versiones existentes y mantiene `ddl-auto=validate`. Las bases nuevas la reciben en la inicialización de Docker. Los JWT emitidos antes de AUTH-02, sin los nuevos claims, se rechazan y requieren un nuevo login.
 
+### Roles obligatorios y protegidos (AUTH-05)
+
+Cada usuario tiene **un único rol explícito** en `usuarios.id_rol`, con FK y `NOT NULL`. Para acceder, tanto el usuario como su rol deben estar activos. Un rol ausente o inactivo no se convierte en ESTUDIANTE: el login lo rechaza y registra un intento anónimo. Las peticiones con JWT cargan el rol actual de PostgreSQL y rechazan con **401** si ya no está habilitado; los claims antiguos no conservan privilegios retirados.
+
+**ADMIN, FUNCIONARIO, ESTUDIANTE e INVITADO** son roles del sistema: no se pueden renombrar, desactivar ni eliminar. Los nombres se reservan sin distinguir espacios exteriores ni mayúsculas. La API valida estas reglas y PostgreSQL protege la identidad/estado de esos roles incluso frente a UPDATE/DELETE directos. Los roles personalizados mantienen su nombre al autenticar; no heredan autoridades de ESTUDIANTE. Sus permisos funcionales siguen pendientes de ADM-01, por lo que por ahora solo acceden a su propia cuenta y contraseña.
+
+`TransactionConfig` establece explícitamente que la transacción de negocio envuelva al aspecto de auditoría. En los servicios transaccionales, el cambio y su auditoría exitosa se confirman juntos: si falla la auditoría, también se revierte el cambio. Los intentos fallidos se registran mediante `registrarFallo` con `REQUIRES_NEW`, para conservar su evidencia aunque la operación principal se revierta. Si también falla ese registro, se conserva la excepción original y se emite un error técnico sin incluir credenciales.
+
+**INVITADO es una cuenta autenticada**, con acceso a `GET /api/auth/v1/me`, cambio de contraseña y logout. No puede consultar estudiantes, instancias, archivos, catálogos, reportes ni auditoría. Esas peticiones responden **403**. La administración del rol de otros usuarios corresponde a ADM-02 y no se incorpora en este cambio. El alta existente de estudiantes asigna ESTUDIANTE explícitamente.
+
+En una base existente, después de la migración 11 y antes de iniciar esta versión, ejecutar:
+
+```bash
+docker exec -i postgres_sienep psql -U sienep_user -d sienep -v ON_ERROR_STOP=1 < db/12_roles_base_y_acceso.sql
+```
+
+La migración es transaccional y re-ejecutable. Conserva roles asignados, hashes y versiones de credenciales; completa solo cuentas sin rol: ESTUDIANTE si tienen ficha y, en los demás casos, INVITADO. Se detiene ante nombres duplicados al normalizar o roles del sistema inactivos, para revisar esas inconsistencias sin reactivar privilegios implícitamente. En una base nueva, Docker la aplica y los seeds de demo ya insertan los roles explícitos. No usar `97_demo_reset.sql` para migrar datos existentes: es un reset destructivo destinado exclusivamente a demostraciones.
+
 ### Usuarios de Demostración (seed `99_demo_seed.sql`)
 | Rol | Email | Contraseña |
 |-----|-------|------------|
@@ -182,12 +202,13 @@ La migración es re-ejecutable: agrega una columna `BIGINT NOT NULL DEFAULT 0`, 
 | ESTUDIANTE | `estudiante@example.com` | `Cambiar123` |
 
 ### Control de Acceso (RBAC)
-Roles definidos: **ADMIN**, **FUNCIONARIO** y **ESTUDIANTE**, con permisos configurables por rol. Resumen de reglas en `SecurityConfig`:
+Roles del sistema: **ADMIN**, **FUNCIONARIO**, **ESTUDIANTE** e **INVITADO**. La autorización actual se aplica por rol; los permisos configurados en `rol_permiso` se harán efectivos en ADM-01. Resumen de reglas en `SecurityConfig`:
 
 | Recurso | Acceso |
 |---------|--------|
 | `POST /api/auth/v1/login`, `POST /api/auth/v1/logout`, Swagger | Público |
 | `PUT /api/auth/v1/password` | Usuario autenticado; solo su propia contraseña |
+| `GET /api/auth/v1/me` | Usuario autenticado con rol activo; solo su propia cuenta |
 | `/api/estudiante/v1/**` (GET) | ADMIN, FUNCIONARIO, ESTUDIANTE |
 | `/api/estudiante/v1/**` (POST/PUT/DELETE) | ADMIN, FUNCIONARIO |
 | `/api/instancia/v1/**` (GET) | ADMIN, FUNCIONARIO, ESTUDIANTE |
@@ -256,7 +277,7 @@ CRUD del catálogo editable de tipos de recordatorio.
 
 **AUTH-03:** el LOGIN se registra explícitamente después de verificar las credenciales. Cada éxito guarda el email y el ID de la cuenta autenticada, fecha/hora, acción, resultado e IP resuelta por el servidor; una sesión Bearer previa no determina esa identidad. Los rechazos por credenciales o cuenta inactiva generan un LOGIN fallido con actor `ANÓNIMO`, sin ID de usuario, y detalle JSON limitado al `emailIntentado` (no verificado) y el motivo genérico `CREDENCIALES_INVALIDAS`. No se guardan contraseñas, hashes ni JWT.
 
-La escritura de LOGIN usa una transacción independiente. Si falla, la petición responde **500** sin entregar el token. Una petición con datos inválidos se rechaza en la validación HTTP y no genera un intento de autenticación en la bitácora. Se conserva el contrato actual de **400** para credenciales incorrectas; su unificación con **401** corresponde a AUTH-05. No requiere migración de base de datos.
+La escritura de LOGIN usa una transacción independiente. Si falla, la petición responde **500** sin entregar el token. Una petición con datos inválidos se rechaza en la validación HTTP y no genera un intento de autenticación en la bitácora. Se conserva el contrato actual de **400** para credenciales incorrectas; su unificación con **401** corresponde a AUTH-06. AUTH-03 no requiere migración de base de datos.
 
 ---
 
@@ -299,6 +320,17 @@ SIENEP_INTEGRATION_JDBC_URL='jdbc:postgresql://localhost:5432/base_de_pruebas?cu
 ```
 
 Usar una **base exclusiva de pruebas**, preparada con `db`, sin tráfico concurrente. La prueba crea y elimina sus cuentas ficticias, verifica éxitos y rechazos (también con una sesión de otra cuenta), ausencia de duplicados y secretos, persistencia pese al rollback del invocador y ausencia de token cuando PostgreSQL impide guardar la auditoría. Para este último caso agrega una restricción temporal a la tabla y la elimina al finalizar. Usa las mismas variables de conexión opcionales y se omite sin `SIENEP_INTEGRATION_JDBC_URL`.
+
+Para verificar AUTH-05 con HTTP y PostgreSQL reales:
+
+```bash
+SIENEP_INTEGRATION_JDBC_URL='jdbc:postgresql://localhost:5432/base_de_pruebas?currentSchema=proyecto' \
+  ./mvnw -Dtest=RoleAccessIntegrationTest test
+```
+
+Requiere una **base exclusiva de pruebas sin tráfico concurrente**, con todos los scripts de `db` aplicados y permisos para modificar su esquema. Comprueba protección de roles vía API y SQL, alcance de INVITADO, alta de estudiantes con rol explícito, cambio de contraseña/logout y pérdida de acceso de tokens existentes tras desactivar/cambiar el rol. Simula cuentas antiguas sin rol dentro de una transacción que revierte por completo, ejecutando la migración dos veces y verificando asignaciones y credenciales. Sin `SIENEP_INTEGRATION_JDBC_URL`, se omite. Usa las mismas variables opcionales de conexión.
+
+La regresión `AuditAtomicityIntegrationTest` usa la misma configuración y base aislada. Para ejecutarla junto con roles, usar `-Dtest=RoleAccessIntegrationTest,AuditAtomicityIntegrationTest`. Provoca fallos reales del INSERT de auditoría exitosa y, en otro caso, de ambas auditorías; verifica **500 sin cambios de hash/versión, sesión anterior vigente**, persistencia independiente del fallo cuando la base lo permite y recuperación normal al quitar la restricción.
 
 ---
 

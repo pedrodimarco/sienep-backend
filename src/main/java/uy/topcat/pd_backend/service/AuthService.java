@@ -51,6 +51,10 @@ public class AuthService {
         }
 
         UsuarioPrincipal principal = UsuarioPrincipal.fromUsuario(usuario);
+        if (!principal.isEnabled()) {
+            auditoriaService.registrarLoginFallido(request.getEmail());
+            throw new BusinessException("Credenciales inválidas.");
+        }
 
         String token = jwtService.generateToken(principal);
 
@@ -68,7 +72,7 @@ public class AuthService {
         Usuario usuario = usuarioRepository.findById(idUsuario)
                 .orElseThrow(() -> new NotFoundException("Usuario no encontrado."));
 
-        if (!Boolean.TRUE.equals(usuario.getActivo())) {
+        if (!UsuarioPrincipal.fromUsuario(usuario).isEnabled()) {
             throw new BusinessException("El usuario está inactivo.");
         }
 

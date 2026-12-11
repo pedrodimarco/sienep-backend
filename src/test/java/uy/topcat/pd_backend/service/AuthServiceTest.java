@@ -14,6 +14,7 @@ import uy.topcat.pd_backend.dto.ChangePasswordRequestDto;
 import uy.topcat.pd_backend.exception.BusinessException;
 import uy.topcat.pd_backend.exception.NotFoundException;
 import uy.topcat.pd_backend.model.Usuario;
+import uy.topcat.pd_backend.model.Rol;
 import uy.topcat.pd_backend.repository.UsuarioRepository;
 import uy.topcat.pd_backend.security.JwtService;
 import uy.topcat.pd_backend.security.TokenBlacklistService;
@@ -62,6 +63,10 @@ class AuthServiceTest {
         usuario.setNombre("Ana");
         usuario.setPassword("hashed");
         usuario.setActivo(true);
+        Rol rol = new Rol();
+        rol.setNombre("ESTUDIANTE");
+        rol.setActivo(true);
+        usuario.setRol(rol);
         return usuario;
     }
 
@@ -112,6 +117,32 @@ class AuthServiceTest {
         assertEquals("Ana", response.getNombre());
         verify(auditoriaService).registrarLoginExitoso(1L, "ana@example.com");
         verify(auditoriaService, never()).registrarLoginFallido(any());
+    }
+
+    @Test
+    void login_rolInactivo_rechazaYAuditaComoAnonimoSinEmitirToken() {
+        Usuario usuario = usuarioActivo();
+        usuario.getRol().setNombre("ADMIN");
+        usuario.getRol().setActivo(false);
+        when(usuarioRepository.findByEmail(usuario.getEmail())).thenReturn(Optional.of(usuario));
+        when(passwordEncoder.matches("secret", "hashed")).thenReturn(true);
+
+        assertThrows(BusinessException.class, () -> authService.login(request(usuario.getEmail(), "secret")));
+        verifyNoInteractions(jwtService);
+        verify(auditoriaService).registrarLoginFallido(usuario.getEmail());
+        verifyNoMoreInteractions(auditoriaService);
+    }
+
+    @Test
+    void login_sinRol_rechazaSinConvertirLaCuentaEnEstudiante() {
+        Usuario usuario = usuarioActivo();
+        usuario.setRol(null);
+        when(usuarioRepository.findByEmail(usuario.getEmail())).thenReturn(Optional.of(usuario));
+        when(passwordEncoder.matches("secret", "hashed")).thenReturn(true);
+
+        assertThrows(BusinessException.class, () -> authService.login(request(usuario.getEmail(), "secret")));
+        verifyNoInteractions(jwtService);
+        verify(auditoriaService).registrarLoginFallido(usuario.getEmail());
     }
 
     @Test

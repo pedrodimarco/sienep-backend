@@ -47,8 +47,6 @@ class AuditAspectTest {
     private ArgumentCaptor<String> detalleCaptor;
     @Captor
     private ArgumentCaptor<String> ipCaptor;
-    @Captor
-    private ArgumentCaptor<Boolean> exitosoCaptor;
 
     private AuditAspect auditAspect;
 
@@ -125,18 +123,46 @@ class AuditAspectTest {
 
         assertThrows(RuntimeException.class, () -> auditAspect.audit(joinPoint, auditable));
 
-        verify(auditoriaService).registrar(
+        verify(auditoriaService).registrarFallo(
                 anyString(),
                 operacionCaptor.capture(),
                 anyString(),
                 any(),
                 detalleCaptor.capture(),
-                anyString(),
-                exitosoCaptor.capture()
+                anyString()
         );
         assertEquals("MODIFICACION", operacionCaptor.getValue());
-        assertFalse(exitosoCaptor.getValue());
         assertTrue(detalleCaptor.getValue().contains("Error de prueba"));
+    }
+
+    @Test
+    void falloDeAuditoriaSecundario_noOcultaLaExcepcionOriginal() throws Throwable {
+        var original = new IllegalArgumentException("Operación rechazada");
+        var secundario = new IllegalStateException("Auditoría no disponible");
+        when(joinPoint.proceed()).thenThrow(original);
+        when(joinPoint.getArgs()).thenReturn(new Object[]{1L});
+        doThrow(secundario).when(auditoriaService).registrarFallo(
+                anyString(), anyString(), anyString(), any(), anyString(), anyString());
+
+        var exception = assertThrows(IllegalArgumentException.class,
+                () -> auditAspect.audit(joinPoint, crearAuditable(Operacion.BAJA, "Rol")));
+
+        assertSame(original, exception);
+        assertArrayEquals(new Throwable[]{secundario}, exception.getSuppressed());
+    }
+
+    @Test
+    void fallaAuditoriaExitosa_propagaErrorYRegistraFalloPorSeparado() throws Throwable {
+        var original = new IllegalStateException("No se pudo guardar auditoría");
+        when(joinPoint.proceed()).thenReturn(null);
+        when(joinPoint.getArgs()).thenReturn(new Object[]{42L});
+        doThrow(original).when(auditoriaService).registrar(
+                anyString(), anyString(), anyString(), any(), anyString(), anyString(), eq(true));
+
+        assertSame(original, assertThrows(IllegalStateException.class,
+                () -> auditAspect.audit(joinPoint, crearAuditable(Operacion.MODIFICACION, "Usuario", false))));
+        verify(auditoriaService).registrarFallo(eq("admin@test.com"), eq("MODIFICACION"), eq("Usuario"),
+                isNull(), eq("{\"error\":\"La operación no pudo completarse\"}"), anyString());
     }
 
     @Test

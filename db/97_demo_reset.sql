@@ -56,9 +56,17 @@ RESTART IDENTITY CASCADE;
 --    id_estudiante = 1 (Juan Pérez) se usa más abajo como estudiante
 --    "ajeno" para el contraste ADMIN vs 403 de ESTUDIANTE.
 -- ----------------------------------------------------------------------
-INSERT INTO usuarios (cedula, nombre, apellido, email, password) VALUES
-  ('1.234.567-8', 'Juan',  'Pérez', 'juan.perez@example.com',  'changeit'),
-  ('4.567.890-1', 'María', 'Gómez', 'maria.gomez@example.com', 'changeit');
+-- Los roles se crean antes: usuarios.id_rol es obligatorio desde AUTH-05.
+INSERT INTO roles (nombre, activo) VALUES
+  ('ADMIN', true), ('FUNCIONARIO', true), ('ESTUDIANTE', true), ('INVITADO', true);
+
+INSERT INTO usuarios (cedula, nombre, apellido, email, password, id_rol)
+SELECT v.cedula, v.nombre, v.apellido, v.email, 'changeit', r.id_rol
+FROM (VALUES
+  ('1.234.567-8', 'Juan',  'Pérez', 'juan.perez@example.com'),
+  ('4.567.890-1', 'María', 'Gómez', 'maria.gomez@example.com')
+) AS v(cedula, nombre, apellido, email)
+CROSS JOIN roles r WHERE r.nombre = 'ESTUDIANTE';
 
 INSERT INTO estudiantes (id_estudiante, fecha_nacimiento)
 SELECT id_usuario, '2000-05-15'::date FROM usuarios WHERE cedula = '1.234.567-8'
@@ -68,8 +76,7 @@ SELECT id_usuario, '2002-11-23'::date FROM usuarios WHERE cedula = '4.567.890-1'
 -- ----------------------------------------------------------------------
 -- 3) BASELINE: roles
 -- ----------------------------------------------------------------------
-INSERT INTO roles (nombre, activo) VALUES
-  ('ADMIN', true), ('FUNCIONARIO', true), ('ESTUDIANTE', true);
+-- Creados antes de insertar usuarios para cumplir su rol obligatorio.
 
 -- ----------------------------------------------------------------------
 -- 4) BASELINE: permisos (UNIQUE en nombre + catálogo + mapeo rol<->permiso)

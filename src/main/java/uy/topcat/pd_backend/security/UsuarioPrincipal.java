@@ -2,7 +2,7 @@ package uy.topcat.pd_backend.security;
 
 import java.util.Collection;
 import java.util.List;
-import java.util.Objects;
+import java.util.Locale;
 import lombok.Getter;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -33,21 +33,16 @@ public class UsuarioPrincipal implements UserDetails {
     }
 
     private static List<GrantedAuthority> buildAuthorities(Usuario usuario) {
-        return List.of(new SimpleGrantedAuthority("ROLE_" + extractRoleName(usuario.getRol())));
+        Rol rol = usuario.getRol();
+        if (!rolHabilitado(rol)) {
+            return List.of();
+        }
+        return List.of(new SimpleGrantedAuthority("ROLE_" + rol.getNombre().trim().toUpperCase(Locale.ROOT)));
     }
 
-    private static String extractRoleName(Rol rol) {
-        if (Objects.isNull(rol) || Objects.isNull(rol.getNombre()) || rol.getNombre().isBlank()) {
-            return "ESTUDIANTE";
-        }
-
-        String normalized = rol.getNombre().trim().toUpperCase();
-
-        if (normalized.equals("ADMIN") || normalized.equals("FUNCIONARIO") || normalized.equals("ESTUDIANTE")) {
-            return normalized;
-        }
-
-        return "ESTUDIANTE"; // Default
+    private static boolean rolHabilitado(Rol rol) {
+        return rol != null && Boolean.TRUE.equals(rol.getActivo())
+                && rol.getNombre() != null && !rol.getNombre().isBlank();
     }
 
     @Override
@@ -82,6 +77,6 @@ public class UsuarioPrincipal implements UserDetails {
 
     @Override
     public boolean isEnabled() {
-        return Boolean.TRUE.equals(usuario.getActivo());
+        return Boolean.TRUE.equals(usuario.getActivo()) && rolHabilitado(usuario.getRol());
     }
 }

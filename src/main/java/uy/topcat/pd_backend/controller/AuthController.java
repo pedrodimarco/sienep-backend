@@ -12,6 +12,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 import uy.topcat.pd_backend.dto.LoginRequestDto;
 import uy.topcat.pd_backend.dto.LoginResponseDto;
 import uy.topcat.pd_backend.dto.ChangePasswordRequestDto;
+import uy.topcat.pd_backend.dto.CuentaPropiaResponseDto;
 import uy.topcat.pd_backend.security.UsuarioPrincipal;
 import uy.topcat.pd_backend.service.AuthService;
 
@@ -32,6 +34,19 @@ public class AuthController {
     private static final String BEARER_PREFIX = "Bearer ";
 
     private final AuthService authService;
+
+    @Operation(summary = "Consultar mi cuenta",
+        description = "Disponible para cualquier rol activo, incluido INVITADO. La identidad proviene del JWT.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Cuenta autenticada"),
+        @ApiResponse(responseCode = "401", description = "Autenticación inválida", content = @Content)
+    })
+    @GetMapping("/me")
+    public CuentaPropiaResponseDto miCuenta(@AuthenticationPrincipal UsuarioPrincipal principal) {
+        var usuario = principal.getUsuario();
+        return new CuentaPropiaResponseDto(usuario.getId(), usuario.getNombre(), usuario.getApellido(),
+                usuario.getEmail(), principal.getRoleNames().getFirst());
+    }
 
     @Operation(summary = "Iniciar sesión", description = "Autentica un usuario con email y contraseña, retornando un token JWT")
     @ApiResponses({
