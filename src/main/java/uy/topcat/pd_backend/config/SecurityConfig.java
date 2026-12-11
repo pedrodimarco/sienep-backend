@@ -1,10 +1,17 @@
 package uy.topcat.pd_backend.config;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -15,7 +22,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
-import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import uy.topcat.pd_backend.dto.ErrorResponse;
 import uy.topcat.pd_backend.security.JwtAuthenticationFilter;
 import uy.topcat.pd_backend.security.UsuarioDetailService;
 
@@ -27,6 +34,8 @@ public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final UsuarioDetailService usuarioDetailService;
+    private final ObjectMapper errorMapper = new ObjectMapper().findAndRegisterModules()
+            .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
 
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -44,7 +53,10 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(exceptions -> exceptions
-                        .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
+                        .authenticationEntryPoint((request, response, error) ->
+                                escribirError(request, response, HttpStatus.UNAUTHORIZED, "Autenticación ausente o inválida."))
+                        .accessDeniedHandler((request, response, error) ->
+                                escribirError(request, response, HttpStatus.FORBIDDEN, "No tiene permisos para acceder a este recurso")))
                 .authorizeHttpRequests(auth -> auth
                         // Rutas públicas
                         .requestMatchers(HttpMethod.POST, "/api/auth/v1/login", "/api/auth/v1/logout").permitAll()
@@ -100,5 +112,14 @@ public class SecurityConfig {
                         .anyRequest().denyAll())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                 .build();
+    }
+
+    private void escribirError(HttpServletRequest request, HttpServletResponse response,
+                              HttpStatus status, String message) throws IOException {
+        response.setStatus(status.value());
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        if (status == HttpStatus.UNAUTHORIZED) response.setHeader("WWW-Authenticate", "Bearer");
+        errorMapper.writeValue(response.getOutputStream(), ErrorResponse.of(status, message, request.getRequestURI()));
     }
 }

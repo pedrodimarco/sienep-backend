@@ -8,6 +8,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.authentication.BadCredentialsException;
 import uy.topcat.pd_backend.dto.LoginRequestDto;
 import uy.topcat.pd_backend.dto.LoginResponseDto;
 import uy.topcat.pd_backend.dto.ChangePasswordRequestDto;
@@ -71,34 +72,34 @@ class AuthServiceTest {
     }
 
     @Test
-    void login_usuarioInexistente_lanzaBusinessException() {
+    void login_usuarioInexistente_lanzaBadCredentialsException() {
         when(usuarioRepository.findByEmail("ana@example.com")).thenReturn(Optional.empty());
 
-        assertThrows(BusinessException.class,
+        assertThrows(BadCredentialsException.class,
                 () -> authService.login(request("ana@example.com", "secret")));
         verify(jwtService, never()).generateToken(any());
         verify(auditoriaService).registrarLoginFallido("ana@example.com");
     }
 
     @Test
-    void login_usuarioInactivo_lanzaBusinessException() {
+    void login_usuarioInactivo_lanzaBadCredentialsException() {
         Usuario usuario = usuarioActivo();
         usuario.setActivo(false);
         when(usuarioRepository.findByEmail("ana@example.com")).thenReturn(Optional.of(usuario));
 
-        assertThrows(BusinessException.class,
+        assertThrows(BadCredentialsException.class,
                 () -> authService.login(request("ana@example.com", "secret")));
         verify(jwtService, never()).generateToken(any());
         verify(auditoriaService).registrarLoginFallido("ana@example.com");
     }
 
     @Test
-    void login_passwordIncorrecto_lanzaBusinessException() {
+    void login_passwordIncorrecto_lanzaBadCredentialsException() {
         Usuario usuario = usuarioActivo();
         when(usuarioRepository.findByEmail("ana@example.com")).thenReturn(Optional.of(usuario));
         when(passwordEncoder.matches("mala", "hashed")).thenReturn(false);
 
-        assertThrows(BusinessException.class,
+        assertThrows(BadCredentialsException.class,
                 () -> authService.login(request("ana@example.com", "mala")));
         verify(jwtService, never()).generateToken(any());
         verify(auditoriaService).registrarLoginFallido("ana@example.com");
@@ -127,7 +128,7 @@ class AuthServiceTest {
         when(usuarioRepository.findByEmail(usuario.getEmail())).thenReturn(Optional.of(usuario));
         when(passwordEncoder.matches("secret", "hashed")).thenReturn(true);
 
-        assertThrows(BusinessException.class, () -> authService.login(request(usuario.getEmail(), "secret")));
+        assertThrows(BadCredentialsException.class, () -> authService.login(request(usuario.getEmail(), "secret")));
         verifyNoInteractions(jwtService);
         verify(auditoriaService).registrarLoginFallido(usuario.getEmail());
         verifyNoMoreInteractions(auditoriaService);
@@ -140,7 +141,7 @@ class AuthServiceTest {
         when(usuarioRepository.findByEmail(usuario.getEmail())).thenReturn(Optional.of(usuario));
         when(passwordEncoder.matches("secret", "hashed")).thenReturn(true);
 
-        assertThrows(BusinessException.class, () -> authService.login(request(usuario.getEmail(), "secret")));
+        assertThrows(BadCredentialsException.class, () -> authService.login(request(usuario.getEmail(), "secret")));
         verifyNoInteractions(jwtService);
         verify(auditoriaService).registrarLoginFallido(usuario.getEmail());
     }
@@ -205,26 +206,26 @@ class AuthServiceTest {
     }
 
     @Test
-    void logout_sinToken_lanzaBusinessException() {
-        assertThrows(BusinessException.class, () -> authService.logout(null));
+    void logout_sinToken_lanzaBadCredentialsException() {
+        assertThrows(BadCredentialsException.class, () -> authService.logout(null));
         verifyNoInteractions(tokenBlacklistService);
     }
 
     @Test
-    void logout_tokenInvalido_lanzaBusinessException() {
+    void logout_tokenInvalido_lanzaBadCredentialsException() {
         when(jwtService.extractJti("basura")).thenThrow(new MalformedJwtException("mal formado"));
 
-        assertThrows(BusinessException.class, () -> authService.logout("basura"));
+        assertThrows(BadCredentialsException.class, () -> authService.logout("basura"));
         verifyNoInteractions(tokenBlacklistService);
     }
 
     @Test
-    void logout_tokenSinJti_lanzaBusinessException() {
+    void logout_tokenSinJti_lanzaBadCredentialsException() {
         when(jwtService.extractJti("jwt-viejo")).thenReturn(null);
         when(jwtService.extractExpiration("jwt-viejo"))
                 .thenReturn(Date.from(Instant.now().plusSeconds(600)));
 
-        assertThrows(BusinessException.class, () -> authService.logout("jwt-viejo"));
+        assertThrows(BadCredentialsException.class, () -> authService.logout("jwt-viejo"));
         verifyNoInteractions(tokenBlacklistService);
     }
 

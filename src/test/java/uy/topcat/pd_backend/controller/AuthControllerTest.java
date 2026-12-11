@@ -11,7 +11,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import uy.topcat.pd_backend.dto.LoginRequestDto;
 import uy.topcat.pd_backend.dto.LoginResponseDto;
-import uy.topcat.pd_backend.exception.BusinessException;
+import org.springframework.security.authentication.BadCredentialsException;
 import uy.topcat.pd_backend.exception.GlobalExceptionHandler;
 import uy.topcat.pd_backend.service.AuthService;
 
@@ -68,12 +68,12 @@ class AuthControllerTest {
     }
 
     @Test
-    void logout_sinHeader_400() throws Exception {
-        doThrow(new BusinessException("No se recibió el token de sesión."))
+    void logout_sinHeader_401() throws Exception {
+        doThrow(new BadCredentialsException("No se recibió el token de sesión."))
                 .when(authService).logout(null);
 
         mockMvc.perform(post("/api/auth/v1/logout"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("No se recibió el token de sesión."));
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Credenciales inválidas."));
     }
 }

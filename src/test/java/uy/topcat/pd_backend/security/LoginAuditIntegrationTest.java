@@ -74,14 +74,13 @@ class LoginAuditIntegrationTest {
                 for (String email : List.of(first.email(), unknown, inactive.email())) {
                     marker = lastAuditId();
                     response = login(base, email, WRONG, secondToken);
-                    assertEquals(400, response.statusCode());
-                    assertFalse(JSON.readTree(response.body()).has("token"));
+                    assertRejectedLogin(response);
                     assertFailed(singleEvent(marker), email, firstToken, secondToken);
                 }
 
                 // También rechaza una cuenta inactiva aunque la contraseña sea correcta.
                 marker = lastAuditId();
-                assertEquals(400, login(base, inactive.email(), PASSWORD, null).statusCode());
+                assertRejectedLogin(login(base, inactive.email(), PASSWORD, null));
                 assertFailed(singleEvent(marker), inactive.email(), firstToken, secondToken);
 
                 // Una petición inválida se rechaza antes de procesar la autenticación.
@@ -160,6 +159,20 @@ class LoginAuditIntegrationTest {
         String token = JSON.readTree(response.body()).path("token").asText();
         assertFalse(token.isBlank());
         return token;
+    }
+
+    private void assertRejectedLogin(HttpResponse<String> response) throws Exception {
+        assertEquals(401, response.statusCode());
+        assertTrue(response.headers().firstValue("Content-Type").orElse("").startsWith("application/json"));
+        assertEquals("Bearer", response.headers().firstValue("WWW-Authenticate").orElse(""));
+        var body = JSON.readTree(response.body());
+        assertEquals(5, body.size());
+        assertFalse(body.path("timestamp").asText().isBlank());
+        assertEquals(401, body.path("status").asInt());
+        assertEquals("Unauthorized", body.path("error").asText());
+        assertEquals("Credenciales inválidas.", body.path("message").asText());
+        assertEquals("/api/auth/v1/login", body.path("path").asText());
+        assertNoSecrets(response.body());
     }
 
     private HttpResponse<String> login(String base, String email, String password, String previousToken) throws Exception {

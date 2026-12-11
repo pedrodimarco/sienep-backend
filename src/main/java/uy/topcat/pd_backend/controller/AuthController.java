@@ -22,6 +22,7 @@ import uy.topcat.pd_backend.dto.LoginRequestDto;
 import uy.topcat.pd_backend.dto.LoginResponseDto;
 import uy.topcat.pd_backend.dto.ChangePasswordRequestDto;
 import uy.topcat.pd_backend.dto.CuentaPropiaResponseDto;
+import uy.topcat.pd_backend.dto.ErrorResponse;
 import uy.topcat.pd_backend.security.UsuarioPrincipal;
 import uy.topcat.pd_backend.service.AuthService;
 
@@ -39,7 +40,8 @@ public class AuthController {
         description = "Disponible para cualquier rol activo, incluido INVITADO. La identidad proviene del JWT.")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Cuenta autenticada"),
-        @ApiResponse(responseCode = "401", description = "Autenticación inválida", content = @Content)
+        @ApiResponse(responseCode = "401", description = "Autenticación inválida",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
     @GetMapping("/me")
     public CuentaPropiaResponseDto miCuenta(@AuthenticationPrincipal UsuarioPrincipal principal) {
@@ -52,7 +54,10 @@ public class AuthController {
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Login exitoso",
             content = @Content(schema = @Schema(implementation = LoginResponseDto.class))),
-        @ApiResponse(responseCode = "401", description = "Credenciales inválidas")
+        @ApiResponse(responseCode = "400", description = "Datos de entrada inválidos",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+        @ApiResponse(responseCode = "401", description = "Credenciales inválidas; no distingue existencia o estado de la cuenta",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
     @PostMapping("/login")
     public LoginResponseDto login(@Valid @RequestBody LoginRequestDto request){
@@ -65,7 +70,8 @@ public class AuthController {
     @ApiResponses({
         @ApiResponse(responseCode = "204", description = "Contraseña actualizada", content = @Content),
         @ApiResponse(responseCode = "400", description = "Contraseña actual incorrecta o nueva inválida"),
-        @ApiResponse(responseCode = "401", description = "Autenticación ausente o inválida", content = @Content)
+        @ApiResponse(responseCode = "401", description = "Autenticación ausente o inválida",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
     @PutMapping("/password")
     public ResponseEntity<Void> cambiarPassword(
@@ -80,7 +86,8 @@ public class AuthController {
             + "aunque no haya expirado todavía")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Sesión cerrada correctamente"),
-        @ApiResponse(responseCode = "400", description = "Token ausente o inválido")
+        @ApiResponse(responseCode = "401", description = "Token ausente o inválido",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
     @PostMapping("/logout")
     public ResponseEntity<String> logout(

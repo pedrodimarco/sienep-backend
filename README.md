@@ -293,13 +293,27 @@ CRUD del catálogo editable de tipos de recordatorio.
 
 **AUTH-03:** el LOGIN se registra explícitamente después de verificar las credenciales. Cada éxito guarda el email y el ID de la cuenta autenticada, fecha/hora, acción, resultado e IP resuelta por el servidor; una sesión Bearer previa no determina esa identidad. Los rechazos por credenciales o cuenta inactiva generan un LOGIN fallido con actor `ANÓNIMO`, sin ID de usuario, y detalle JSON limitado al `emailIntentado` (no verificado) y el motivo genérico `CREDENCIALES_INVALIDAS`. No se guardan contraseñas, hashes ni JWT.
 
-La escritura de LOGIN usa una transacción independiente. Si falla, la petición responde **500** sin entregar el token. Una petición con datos inválidos se rechaza en la validación HTTP y no genera un intento de autenticación en la bitácora. Se conserva el contrato actual de **400** para credenciales incorrectas; su unificación con **401** corresponde a AUTH-06. AUTH-03 no requiere migración de base de datos.
+La escritura de LOGIN usa una transacción independiente. Si falla, la petición responde **500** sin entregar el token. Una petición con datos inválidos se rechaza en la validación HTTP y no genera un intento de autenticación en la bitácora. Desde AUTH-06, los rechazos de credenciales responden **401** con un mensaje genérico. AUTH-03 no requiere migración de base de datos.
 
 ---
 
 ## ⚠️ Manejo de Errores
 
 `GlobalExceptionHandler` centraliza las respuestas de error (`ErrorResponse`) devolviendo códigos HTTP consistentes: **400** (validación), **401** (credenciales/token inválido), **403** (sin permisos), **404** (no encontrado) y **409** (conflictos como duplicados).
+
+**AUTH-06:** los rechazos de Spring Security usan el mismo JSON que los errores de los controllers: `timestamp`, `status`, `error`, `message` y `path`; las validaciones por campo agregan `fieldErrors`. Los 401 incluyen `WWW-Authenticate: Bearer`.
+
+| Caso | Respuesta |
+|------|-----------|
+| Login con campos inválidos o JSON mal formado | **400** |
+| Login con cuenta inexistente/inactiva, contraseña incorrecta o rol no habilitado | **401**, siempre `Credenciales inválidas.` |
+| Recurso protegido sin token válido, incluido un token vencido, revocado o de credenciales anteriores | **401**, `Autenticación ausente o inválida.` |
+| Sesión válida sin permiso sobre el recurso | **403**, `No tiene permisos para acceder a este recurso` |
+| Logout sin token, con token inválido o sin identificador/vencimiento | **401**, `Credenciales inválidas.` |
+| Logout con token firmado ya vencido o ya revocado | **200**, cierre idempotente |
+| Cambio de contraseña con sesión válida y contraseña actual incorrecta o nueva inválida | **400** |
+
+El frontend debe interpretar el estado HTTP y el JSON, sin depender de respuestas HTML o cuerpos vacíos en 401/403. El rechazo de login no informa si la cuenta existe, está activa o tiene un rol habilitado. No cambia la auditoría genérica de esos intentos. AUTH-06 no requiere migración de base de datos.
 
 ---
 
@@ -310,6 +324,17 @@ El proyecto incluye pruebas unitarias e integración (Mockito + Spring Boot Test
 ```bash
 ./mvnw test
 ```
+
+Para incluir todas las integraciones en una base PostgreSQL exclusiva de pruebas, preparada con `db`, configurar tanto las pruebas opt-in como el datasource de Spring:
+
+```bash
+SIENEP_INTEGRATION_JDBC_URL='jdbc:postgresql://localhost:5432/base_de_pruebas?currentSchema=proyecto' \
+  ./mvnw '-Dspring.datasource.url=jdbc:postgresql://localhost:5432/base_de_pruebas?currentSchema=proyecto' \
+  -Dspring.datasource.username=sienep_user -Dspring.datasource.password=admin \
+  -Dspring.devtools.restart.enabled=false test
+```
+
+Adaptar usuario y contraseña a esa base; si difieren de los valores de demostración, indicar también `SIENEP_INTEGRATION_DB_USER` y `SIENEP_INTEGRATION_DB_PASSWORD`. No ejecutar estas integraciones sobre una base con datos reales.
 
 Para verificar AUTH-01 sin ejecutar las integraciones que requieren PostgreSQL:
 

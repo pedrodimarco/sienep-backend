@@ -7,6 +7,7 @@ import java.util.List;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
+import org.springframework.http.HttpStatus;
 
 @Getter
 @Builder
@@ -32,6 +33,12 @@ public class ErrorResponse {
 
     @Schema(description = "Errores de validación por campo (solo en fallos de validación)")
     private final List<FieldErrorItem> fieldErrors;
+
+    public static ErrorResponse of(HttpStatus status, String message, String path) {
+        return ErrorResponse.builder()
+                .timestamp(LocalDateTime.now()).status(status.value()).error(status.getReasonPhrase())
+                .message(message).path(path).build();
+    }
 
     @Getter
     @AllArgsConstructor

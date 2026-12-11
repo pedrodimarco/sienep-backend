@@ -69,7 +69,7 @@ class CredentialVersionIntegrationTest {
                 assertEquals(401, access(base, firstSession));
                 assertEquals(401, access(base, secondSession));
                 assertEquals(200, access(base, studentSession), "La otra cuenta conserva su sesión");
-                assertEquals(400, send(base, "POST", "/api/auth/v1/login", null,
+                assertEquals(401, send(base, "POST", "/api/auth/v1/login", null,
                         Map.of("email", admin.email(), "password", OLD)).statusCode());
                 thirdSession = login(base, admin, FIRST);
                 assertEquals(200, access(base, thirdSession));

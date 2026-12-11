@@ -140,7 +140,7 @@ class ChangePasswordSecurityTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"passwordIncorrecta", "cuentaInexistente", "cuentaInactiva"})
+    @ValueSource(strings = {"passwordIncorrecta", "cuentaInexistente", "cuentaInactiva", "rolInactivo", "sinRol"})
     void loginRechazado_registraSoloElIntentoNoAutenticado(String caso) throws Exception {
         String password = CURRENT;
         if (caso.equals("passwordIncorrecta")) password = "Incorrecta789";
@@ -148,11 +148,12 @@ class ChangePasswordSecurityTest {
             when(usuarioRepository.findByEmail(usuario.getEmail())).thenReturn(Optional.empty());
         }
         if (caso.equals("cuentaInactiva")) usuario.setActivo(false);
+        if (caso.equals("rolInactivo")) usuario.getRol().setActivo(false);
+        if (caso.equals("sinRol")) usuario.setRol(null);
 
         mvc.perform(post("/api/auth/v1/login").contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of("email", usuario.getEmail(), "password", password))))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.token").doesNotExist());
+                .andExpect(errorJson(401, "Credenciales inválidas.", "/api/auth/v1/login"));
 
         verify(auditoriaService).registrarLoginFallido(usuario.getEmail());
         verifyNoMoreInteractions(auditoriaService);
@@ -178,8 +179,46 @@ class ChangePasswordSecurityTest {
     void loginMalFormado_noSeRegistraComoIntentoDeAutenticacion() throws Exception {
         mvc.perform(post("/api/auth/v1/login").contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of("email", usuario.getEmail(), "password", ""))))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.path").value("/api/auth/v1/login"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("password"));
         verifyNoInteractions(usuarioRepository, auditoriaService);
+    }
+
+    @Test
+    void jsonMalFormado_es400_sinProcesarCredenciales() throws Exception {
+        mvc.perform(post("/api/auth/v1/login").contentType(MediaType.APPLICATION_JSON).content("{"))
+                .andExpect(errorJson(400, "El JSON enviado tiene datos inválidos o mal formateados", "/api/auth/v1/login"));
+        verifyNoInteractions(usuarioRepository, auditoriaService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ausente", "esquemaIncorrecto", "vacio", "invalido", "sinJti", "sinExpiracion"})
+    void logoutConAutenticacionInvalida_es401Json_yNoRevoca(String caso) throws Exception {
+        var request = post("/api/auth/v1/logout");
+        if (caso.equals("esquemaIncorrecto")) request.header(HttpHeaders.AUTHORIZATION, "Basic secreto");
+        if (caso.equals("vacio")) request.header(HttpHeaders.AUTHORIZATION, "Bearer ");
+        if (caso.equals("invalido")) request.header(HttpHeaders.AUTHORIZATION, "Bearer token-invalido");
+        if (caso.equals("sinJti") || caso.equals("sinExpiracion")) {
+            var builder = io.jsonwebtoken.Jwts.builder().setSubject(usuario.getEmail());
+            if (caso.equals("sinJti")) builder.setExpiration(new java.util.Date(System.currentTimeMillis() + 60000));
+            else builder.setId("sin-expiracion");
+            String token = builder.signWith(io.jsonwebtoken.security.Keys.hmacShaKeyFor(
+                    SECRET.getBytes(java.nio.charset.StandardCharsets.UTF_8)), io.jsonwebtoken.SignatureAlgorithm.HS256).compact();
+            request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
+        }
+        mvc.perform(request).andExpect(errorJson(401, "Credenciales inválidas.", "/api/auth/v1/logout"));
+        verify(blacklist, never()).revocar(any(), any());
+    }
+
+    @Test
+    void falloDeConsultaDeRevocaciones_noPermiteAcceso_yResponde401Json() throws Exception {
+        when(blacklist.estaRevocado(anyString())).thenThrow(new IllegalStateException("Error interno sensible"));
+        mvc.perform(get("/api/auth/v1/me").header(HttpHeaders.AUTHORIZATION, bearer()))
+                .andExpect(errorJson(401, "Autenticación ausente o inválida.", "/api/auth/v1/me"));
+        verifyNoInteractions(auditoriaService);
     }
 
     @ParameterizedTest
@@ -193,7 +232,7 @@ class ChangePasswordSecurityTest {
         verifyNoInteractions(auditoriaService);
         mvc.perform(post("/api/auth/v1/login").contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of("email", usuario.getEmail(), "password", CURRENT))))
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.token").doesNotExist());
+                .andExpect(errorJson(401, "Credenciales inválidas.", "/api/auth/v1/login"));
         verify(auditoriaService).registrarLoginFallido(usuario.getEmail());
         verifyNoMoreInteractions(auditoriaService);
     }
@@ -209,7 +248,8 @@ class ChangePasswordSecurityTest {
                 .andExpect(jsonPath("$.versionCredenciales").doesNotExist());
         for (String path : java.util.List.of("/api/estudiante/v1", "/api/rol/v1", "/api/instancia/v1",
                 "/api/reporte/v1", "/api/auditoria/v1", "/api/permiso/v1", "/api/no-configurada")) {
-            mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, auth)).andExpect(status().isForbidden());
+            mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, auth))
+                    .andExpect(errorJson(403, "No tiene permisos para acceder a este recurso", path));
         }
         verifyNoInteractions(auditoriaService);
     }
@@ -241,7 +281,7 @@ class ChangePasswordSecurityTest {
 
         mvc.perform(post("/api/auth/v1/login").contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of("email", usuario.getEmail(), "password", CURRENT))))
-                .andExpect(status().isBadRequest());
+                .andExpect(errorJson(401, "Credenciales inválidas.", "/api/auth/v1/login"));
 
         mvc.perform(post("/api/auth/v1/login").contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of("email", usuario.getEmail(), "password", NEW))))
@@ -329,7 +369,7 @@ class ChangePasswordSecurityTest {
     @Test
     void sinToken_rechazaAntesDeConsultarUsuario() throws Exception {
         mvc.perform(put(PATH).contentType(MediaType.APPLICATION_JSON).content(body(CURRENT, NEW)))
-                .andExpect(status().isUnauthorized());
+                .andExpect(errorJson(401, "Autenticación ausente o inválida.", PATH));
         verifyNoInteractions(usuarioRepository, auditoriaService);
     }
 
@@ -337,7 +377,7 @@ class ChangePasswordSecurityTest {
     void tokenInvalido_rechazaAntesDeCambiarPassword() throws Exception {
         mvc.perform(put(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer token-invalido")
                         .contentType(MediaType.APPLICATION_JSON).content(body(CURRENT, NEW)))
-                .andExpect(status().isUnauthorized());
+                .andExpect(errorJson(401, "Autenticación ausente o inválida.", PATH));
         verifyNoInteractions(usuarioRepository, auditoriaService);
     }
 
@@ -346,7 +386,7 @@ class ChangePasswordSecurityTest {
         String token = new JwtService(SECRET, -1).generateToken(UsuarioPrincipal.fromUsuario(usuario));
         mvc.perform(put(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON).content(body(CURRENT, NEW)))
-                .andExpect(status().isUnauthorized());
+                .andExpect(errorJson(401, "Autenticación ausente o inválida.", PATH));
         verifyNoInteractions(usuarioRepository, auditoriaService);
     }
 
@@ -356,7 +396,7 @@ class ChangePasswordSecurityTest {
         when(blacklist.estaRevocado(jwtService.extractJti(token))).thenReturn(true);
         mvc.perform(put(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON).content(body(CURRENT, NEW)))
-                .andExpect(status().isUnauthorized());
+                .andExpect(errorJson(401, "Autenticación ausente o inválida.", PATH));
         verifyNoInteractions(usuarioRepository, auditoriaService);
     }
 
@@ -366,7 +406,7 @@ class ChangePasswordSecurityTest {
         usuario.setActivo(false);
         mvc.perform(put(PATH).header(HttpHeaders.AUTHORIZATION, auth)
                         .contentType(MediaType.APPLICATION_JSON).content(body(CURRENT, NEW)))
-                .andExpect(status().isUnauthorized());
+                .andExpect(errorJson(401, "Autenticación ausente o inválida.", PATH));
         verify(usuarioRepository, never()).save(any());
         verifyNoInteractions(auditoriaService);
     }
@@ -381,6 +421,23 @@ class ChangePasswordSecurityTest {
                 .andExpect(content().string(not(containsString(NEW))));
         verify(auditoriaService).registrarFallo(eq(usuario.getEmail()), eq("MODIFICACION"), eq("Usuario"),
                 isNull(), eq("{\"error\":\"La operación no pudo completarse\"}"), anyString());
+    }
+
+    private org.springframework.test.web.servlet.ResultMatcher errorJson(int code, String message, String path) {
+        return result -> {
+            status().is(code).match(result);
+            content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON).match(result);
+            jsonPath("$.timestamp").isString().match(result);
+            jsonPath("$.status").value(code).match(result);
+            jsonPath("$.error").value(org.springframework.http.HttpStatus.valueOf(code).getReasonPhrase()).match(result);
+            jsonPath("$.message").value(message).match(result);
+            jsonPath("$.path").value(path).match(result);
+            jsonPath("$.token").doesNotExist().match(result);
+            jsonPath("$.fieldErrors").doesNotExist().match(result);
+            content().string(not(containsString(CURRENT))).match(result);
+            content().string(not(containsString(originalHash))).match(result);
+            if (code == 401) header().string("WWW-Authenticate", "Bearer").match(result);
+        };
     }
 
     private String bearer() {
