@@ -394,6 +394,32 @@ Requiere una **base exclusiva de pruebas sin tráfico concurrente**, con todos l
 
 La regresión `AuditAtomicityIntegrationTest` usa la misma configuración y base aislada. Para ejecutarla junto con roles, usar `-Dtest=RoleAccessIntegrationTest,AuditAtomicityIntegrationTest`. Provoca fallos reales del INSERT de auditoría exitosa y, en otro caso, de ambas auditorías; verifica **500 sin cambios de hash/versión, sesión anterior vigente**, persistencia independiente del fallo cuando la base lo permite y recuperación normal al quitar la restricción.
 
+### Verificación integral de autenticación (AUTH-08)
+
+Verificación del 11/12/2026: **223 pruebas aprobadas con Maven/Surefire**, sin fallos ni omisiones, contra PostgreSQL 17.6 temporal inicializado desde `db/`, con `ddl-auto=validate`. Se reutilizan las pruebas existentes; se amplió `RoleAccessIntegrationTest` para comprobar que desactivar una cuenta en PostgreSQL rechaza su JWT todavía vigente y un nuevo login, conservando la sesión de otra cuenta.
+
+| Criterio | Evidencia existente |
+|----------|--------------------|
+| Login, recurso permitido, logout y rechazo tras reinicio | `PersistentLogoutIntegrationTest`: HTTP real, dos instancias, reinicio, otras sesiones no afectadas, limpieza y fallos de persistencia/auditoría |
+| Cambio de contraseña e invalidación de varias sesiones | `CredentialVersionIntegrationTest`: HTTP/PostgreSQL reales, concurrencia, reinicio y edición administrativa |
+| Roles, INVITADO y cuentas/roles inactivos | `RoleAccessIntegrationTest` y `LoginAuditIntegrationTest`: autorización y revalidación en DB, login genérico y auditoría persistida |
+| JSON 400/401/403 y validaciones | `ChangePasswordSecurityTest`: cadena real de filtros/servicio con persistencia simulada; las integraciones anteriores verifican también 401 JSON por HTTP real |
+| Rollback ante fallo de auditoría | `AuditAtomicityIntegrationTest` y `PersistentLogoutIntegrationTest`: cambios/revocaciones sin confirmaciones parciales |
+
+Para repetir la verificación del backend, usar el comando de suite completa con una base aislada indicado al inicio de esta sección. Las integraciones son opt-in: no considerar una ejecución con pruebas omitidas como evidencia equivalente.
+
+**Contrato con el frontend:** se ejecutó una copia del commit `928072dd1e3b17336b04ffc1f0d8fe724ce617f3` de `sienep-frontend`, con Next.js 16.4.6, Node 24.22.2 y `next dev --webpack`, conectada al backend y PostgreSQL temporales mediante `BACKEND_API_URL`. El repositorio frontend original quedó intacto. Pasaron **26 comprobaciones HTTP** sobre los Route Handlers reales:
+
+- Login `{email,password}`: 200 del backend `{token,nombre}` se adapta a `{user:{email,nombre,roles}}` y cookies HttpOnly. Credenciales incorrectas, cuenta inexistente/inactiva: 401 genérico; email inválido: 400 con `fieldErrors`.
+- Acceso permitido: 200; INVITADO sin permiso: 403 conservando su sesión.
+- Cambio de contraseña: 400 conserva sesión, 204 limpia cookies; solo se reenvían `currentPassword` y `newPassword`, y los JWT anteriores de la cuenta quedan rechazados. Otra cuenta conserva su acceso.
+- Logout: limpia cookies y el backend rechaza el JWT revocado; el cierre local repetido funciona. Por diseño del Route Handler, el frontend también limpia cookies si el backend falla: su 200 confirma la salida local y, en ese caso, no acredita una revocación persistida.
+- Un 401 al consultar datos protegidos limpia las cookies del frontend y permite volver a iniciar sesión.
+
+En navegador se verificaron el mensaje genérico del login incorrecto, el acceso al panel con credenciales correctas y la vuelta a `/login?notice=session-expired` al recibir 401 del recurso de estudiantes.
+
+**Hallazgo pendiente del frontend — [AUTH-10](https://trello.com/c/erJY0TFf):** tras invalidar una sesión desde otra sesión, el backend responde 401 pero `GET /api/auth/session` del frontend todavía devuelve 200 con `authenticated:true`. En pantalla, una cuenta desactivada sigue viendo su panel y `/login` la redirige de vuelta allí hasta consultar un recurso protegido. `getSession` y el Proxy de Next solo comprueban el contenido y vencimiento local del JWT. El backend sigue rechazando los datos protegidos; queda pendiente sincronizar la vista de sesión/redirecciones del frontend con `/api/auth/v1/me`. La verificación identifica este defecto, no lo presenta como corregido.
+
 ---
 
 ## 🗂️ Estructura del Proyecto

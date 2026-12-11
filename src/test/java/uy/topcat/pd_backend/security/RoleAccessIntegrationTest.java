@@ -137,6 +137,21 @@ class RoleAccessIntegrationTest {
                 assertEquals(200, changedMe.statusCode());
                 assertEquals("INVITADO", JSON.readTree(changedMe.body()).path("rol").asText());
 
+                // La cuenta se revalida en DB aunque el JWT todavía no haya vencido.
+                try (var db = connect(); var update = db.prepareStatement("UPDATE proyecto.usuarios SET activo = false WHERE id_usuario = ?")) {
+                    update.setLong(1, changed.id());
+                    assertEquals(1, update.executeUpdate());
+                }
+                var inactiveMe = send(base, "GET", "/api/auth/v1/me", previousAdminToken, null);
+                assertEquals(401, inactiveMe.statusCode());
+                assertEquals(401, JSON.readTree(inactiveMe.body()).path("status").asInt());
+                var inactiveLogin = send(base, "POST", "/api/auth/v1/login", null,
+                        Map.of("email", changed.email(), "password", PASSWORD));
+                assertEquals(401, inactiveLogin.statusCode());
+                assertEquals("Credenciales inválidas.", JSON.readTree(inactiveLogin.body()).path("message").asText());
+                assertEquals(200, send(base, "GET", "/api/auth/v1/me", adminToken, null).statusCode(),
+                        "Desactivar una cuenta no invalida la sesión de otra");
+
                 // Alta existente: persiste ESTUDIANTE sin aceptar un rol del cliente.
                 String newEmail = "auth05-" + unique() + "@example.invalid";
                 var newStudent = send(base, "POST", "/api/estudiante/v1", adminToken,
