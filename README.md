@@ -140,6 +140,18 @@ Una vez que la aplicación backend esté corriendo, puedes acceder a la consola 
 
 Los controllers y DTOs están documentados con anotaciones `@Tag`, `@Operation` y `@ApiResponse`.
 
+### Probar autenticación desde Swagger (AUTH-07)
+
+El esquema de seguridad se llama **`BearerAuth`** en toda la documentación. El login es público; los candados de `me`, cambio de contraseña y logout permiten enviar el token con **Authorize**. Los ejemplos usan datos ficticios y el token de ejemplo no es válido.
+
+1. Abrir **Autenticación → POST /api/auth/v1/login → Try it out**. Reemplazar email y contraseña de ejemplo por los de una cuenta de pruebas activa y ejecutar. La respuesta **200** contiene `token` y `nombre`.
+2. Copiar únicamente el valor de `token`, abrir **Authorize**, pegarlo en `BearerAuth` y confirmar. Swagger agrega `Authorization: Bearer …`; no escribir el prefijo ni agregar otro parámetro Authorization.
+3. Ejecutar **GET /api/auth/v1/me**: debe responder **200** con la cuenta propia y un único rol. Está disponible también para INVITADO; este rol obtiene **403** al consultar datos de estudiantes.
+4. Para cambiar la contraseña de esa cuenta de pruebas, ejecutar **PUT /api/auth/v1/password** con `currentPassword` y `newPassword`. La nueva debe tener entre 8 y 20 caracteres y ser distinta de la actual. Un **204** no tiene cuerpo e invalida todas las sesiones anteriores de esa cuenta. Repetir el login con la nueva contraseña y reemplazar el token en Authorize; el anterior responde **401** en rutas protegidas.
+5. Ejecutar **POST /api/auth/v1/logout**: responde **200** con el texto `Sesión cerrada correctamente.`. Solo revoca el token enviado y conserva la revocación en PostgreSQL hasta su vencimiento. Repetir `me` con ese token debe devolver **401**. El logout repetido, o con un token firmado ya vencido, también responde **200**. Quitar la autorización con **Authorize → Remove authorization** al finalizar; este botón limpia Swagger, no llama al endpoint de logout.
+
+Los errores de autenticación son JSON: **400** para datos inválidos, **401** para credenciales o sesión inválidas y **403** para falta de permiso. Login, cambio de contraseña y logout documentan también **500**: un fallo de auditoría impide entregar el token o confirmar el cambio/cierre, respectivamente. Los ejemplos de respuesta muestran `status`, `message` y `path` acordes a cada operación.
+
 ---
 
 ## 🔐 Autenticación

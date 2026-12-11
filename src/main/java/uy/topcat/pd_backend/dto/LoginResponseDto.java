@@ -12,9 +12,10 @@ import lombok.Setter;
 @AllArgsConstructor
 @Schema(description = "Respuesta de inicio de sesión con token JWT")
 public class LoginResponseDto {
-    @Schema(description = "Token JWT para autenticación", example = "eyJhbGciOiJIUzI1NiIs...")
+    @Schema(description = "JWT para Authorize, sin agregar el prefijo Bearer. El ejemplo no es un token válido.",
+        example = "JWT_DE_EJEMPLO_NO_VALIDO", accessMode = Schema.AccessMode.READ_ONLY)
     private String token;
 
-    @Schema(description = "Nombre del usuario autenticado", example = "Pedro")
+    @Schema(description = "Nombre del usuario autenticado", example = "Persona", accessMode = Schema.AccessMode.READ_ONLY)
     private String nombre;
 }

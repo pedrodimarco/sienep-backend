@@ -20,7 +20,7 @@ import uy.topcat.pd_backend.service.AuditoriaService;
 @RequiredArgsConstructor
 @RequestMapping("/api/auditoria/v1")
 @Tag(name = "Auditoría", description = "Consulta de la bitácora de auditoría (solo ADMIN)")
-@SecurityRequirement(name = "bearerAuth")
+@SecurityRequirement(name = "BearerAuth")
 public class AuditoriaController {
 
     private final AuditoriaService auditoriaService;
