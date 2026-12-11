@@ -112,7 +112,7 @@ class RoleAccessIntegrationTest {
                 assertEquals(403, send(base, "GET", "/api/estudiante/v1", customToken, null).statusCode());
                 assertEquals(200, send(base, "DELETE", "/api/rol/v1/" + custom, adminToken, null).statusCode());
                 assertEquals(401, send(base, "GET", "/api/auth/v1/me", customToken, null).statusCode());
-                assertEquals(400, send(base, "POST", "/api/auth/v1/login", null,
+                assertEquals(401, send(base, "POST", "/api/auth/v1/login", null,
                         Map.of("email", customUser.email(), "password", PASSWORD)).statusCode());
                 try (var db = connect(); var query = db.prepareStatement("SELECT usuario_email, id_entidad, exitoso FROM proyecto.auditoria WHERE operacion = 'LOGIN' AND detalle LIKE ? ORDER BY id_auditoria DESC LIMIT 1")) {
                     query.setString(1, "%" + customUser.email() + "%");

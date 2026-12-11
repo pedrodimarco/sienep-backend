@@ -222,7 +222,20 @@ class PersistentLogoutIntegrationTest {
     }
 
     private int me(ConfigurableApplicationContext app, Session session) throws Exception {
-        return http.send(request(app, "/me", session).GET().build(), HttpResponse.BodyHandlers.discarding()).statusCode();
+        var response = http.send(request(app, "/me", session).GET().build(), HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() == 401) {
+            assertTrue(response.headers().firstValue("Content-Type").orElse("").startsWith("application/json"));
+            assertEquals("Bearer", response.headers().firstValue("WWW-Authenticate").orElse(""));
+            var body = JSON.readTree(response.body());
+            assertEquals(5, body.size());
+            assertFalse(body.path("timestamp").asText().isBlank());
+            assertEquals(401, body.path("status").asInt());
+            assertEquals("Unauthorized", body.path("error").asText());
+            assertEquals("Autenticación ausente o inválida.", body.path("message").asText());
+            assertEquals("/api/auth/v1/me", body.path("path").asText());
+            assertFalse(response.body().contains(session.value()));
+        }
+        return response.statusCode();
     }
 
     private static String hash(String value) throws Exception {

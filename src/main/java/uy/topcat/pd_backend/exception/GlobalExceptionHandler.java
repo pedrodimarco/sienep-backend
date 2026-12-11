@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.BindException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -31,6 +32,14 @@ public class GlobalExceptionHandler {
   @ExceptionHandler(BusinessException.class)
   public ResponseEntity<ErrorResponse> manejarBusinessException(BusinessException ex, HttpServletRequest request) {
     return build(HttpStatus.BAD_REQUEST, ex.getMessage(), request);
+  }
+
+  @ExceptionHandler(AuthenticationException.class)
+  public ResponseEntity<ErrorResponse> manejarAutenticacion(AuthenticationException ex, HttpServletRequest request) {
+    // No propagar mensajes que revelen existencia, estado o detalles internos de una cuenta.
+    return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+        .header("WWW-Authenticate", "Bearer")
+        .body(ErrorResponse.of(HttpStatus.UNAUTHORIZED, "Credenciales inválidas.", request.getRequestURI()));
   }
 
   @ExceptionHandler(AccessDeniedException.class)
@@ -110,14 +119,6 @@ public class GlobalExceptionHandler {
   }
 
   private ResponseEntity<ErrorResponse> build(HttpStatus status, String message, HttpServletRequest request) {
-    ErrorResponse body = ErrorResponse.builder()
-        .timestamp(LocalDateTime.now())
-        .status(status.value())
-        .error(status.getReasonPhrase())
-        .message(message)
-        .path(request.getRequestURI())
-        .build();
-
-    return ResponseEntity.status(status).body(body);
+    return ResponseEntity.status(status).body(ErrorResponse.of(status, message, request.getRequestURI()));
   }
 }
