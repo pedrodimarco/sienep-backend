@@ -27,6 +27,7 @@ public class OpenApiConfig {
                 .type(SecurityScheme.Type.HTTP)
                 .scheme("bearer")
                 .bearerFormat("JWT")
-                .description("Token JWT obtenido del endpoint /api/auth/v1/login")));
+                .description("Obtener el JWT con POST /api/auth/v1/login y pegar solo su valor en Authorize, "
+                    + "sin el prefijo Bearer. Después de cambiar la contraseña se requiere un nuevo login.")));
   }
 }

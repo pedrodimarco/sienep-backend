@@ -29,7 +29,7 @@ import uy.topcat.pd_backend.service.ReporteService;
 @RequiredArgsConstructor
 @RequestMapping("/api/reporte/v1")
 @Tag(name = "Reportes", description = "RF30 – Generación de reportes (solo Equipo Educativo: ADMIN/FUNCIONARIO)")
-@SecurityRequirement(name = "bearerAuth")
+@SecurityRequirement(name = "BearerAuth")
 public class ReporteController {
 
     private final ReporteService reporteService;
