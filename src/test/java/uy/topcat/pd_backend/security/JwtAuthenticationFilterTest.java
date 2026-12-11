@@ -1,6 +1,5 @@
 package uy.topcat.pd_backend.security;
 
-import java.time.Instant;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,7 +33,7 @@ class JwtAuthenticationFilterTest {
         SecurityContextHolder.clearContext();
 
         jwtService = new JwtService(SECRET, 120);
-        tokenBlacklistService = new TokenBlacklistService();
+        tokenBlacklistService = mock(TokenBlacklistService.class);
 
         Usuario usuario = new Usuario();
         usuario.setId(1L);
@@ -71,7 +70,7 @@ class JwtAuthenticationFilterTest {
 
     @Test
     void tokenRevocadoPorLogout_noAutenticaAunqueNoHayaExpirado() throws Exception {
-        tokenBlacklistService.revocar(jwtService.extractJti(token), Instant.now().plusSeconds(600));
+        when(tokenBlacklistService.estaRevocado(jwtService.extractJti(token))).thenReturn(true);
 
         ejecutarFiltro(token);
 
@@ -81,6 +80,13 @@ class JwtAuthenticationFilterTest {
     @Test
     void tokenGenerado_traeJtiParaPoderRevocarlo() {
         assertNotNull(jwtService.extractJti(token));
+    }
+
+    @Test
+    void falloAlConsultarRevocaciones_noAutenticaElToken() throws Exception {
+        when(tokenBlacklistService.estaRevocado(anyString())).thenThrow(new IllegalStateException("Base no disponible"));
+        ejecutarFiltro(token);
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
     }
 
     private void ejecutarFiltro(String tokenHeader) throws Exception {
