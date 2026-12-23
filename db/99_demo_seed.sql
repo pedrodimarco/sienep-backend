@@ -12,7 +12,7 @@ SET SEARCH_PATH TO proyecto;
 
 -- ADMIN (ya creado antes; lo dejamos idempotente por las dudas)
 INSERT INTO usuarios (cedula, nombre, apellido, email, password, activo, id_rol)
-SELECT '5.000.002-2','Ana','Admin','admin@example.com',
+SELECT '50000022','Ana','Admin','admin@example.com',
    '$2b$10$vhJ3MD5DReAzs9/QZXUH/OzelrGJ4sTVchyv6SQP.UqDf2m5BGxZ2', true, r.id_rol
 FROM roles r WHERE r.nombre = 'ADMIN'
 ON CONFLICT (email) DO NOTHING;
@@ -25,7 +25,7 @@ WHERE email='funcionario@example.com';
 -- ESTUDIANTE de prueba (usuario + ficha con DATOS SENSIBLES cargados, para demostrar
 -- la redacción cuando lo consulta un no privilegiado).
 INSERT INTO usuarios (cedula, nombre, apellido, email, password, activo, id_rol)
-SELECT '5.000.003-3','Esteban','Estudiante','estudiante@example.com',
+SELECT '50000033','Esteban','Estudiante','estudiante@example.com',
    '$2b$10$vhJ3MD5DReAzs9/QZXUH/OzelrGJ4sTVchyv6SQP.UqDf2m5BGxZ2', true, r.id_rol
 FROM roles r WHERE r.nombre = 'ESTUDIANTE'
 ON CONFLICT (email) DO NOTHING;

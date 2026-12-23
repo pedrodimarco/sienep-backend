@@ -47,7 +47,8 @@ public class EstudiantesController {
     return estudianteService.buscarPorId(id);
   }
 
-  @Operation(summary = "Crear estudiante", description = "Crea un nuevo estudiante en el sistema")
+  @Operation(summary = "Crear estudiante",
+      description = "Crea un nuevo estudiante en el sistema. La cédula debe ingresarse como 6 a 8 dígitos, sin puntos ni guión.")
   @ApiResponses({
       @ApiResponse(responseCode = "200", description = "Estudiante creado exitosamente",
           content = @Content(schema = @Schema(implementation = EstudianteResponseDto.class))),
@@ -67,7 +68,7 @@ public class EstudiantesController {
   }
 
   @Operation(summary = "Buscar estudiantes",
-      description = "Busca estudiantes por nombre, apellido o cédula")
+      description = "Busca estudiantes por nombre, apellido o cédula (admite cédulas con o sin puntos y guión)")
   @ApiResponse(responseCode = "200", description = "Resultados de la búsqueda")
   @GetMapping("/buscar")
   public List<EstudianteResponseDto> buscar(@RequestParam("q") String q) {
@@ -88,7 +89,7 @@ public class EstudiantesController {
   }
 
   @Operation(summary = "Buscar estudiante por cédula",
-      description = "Busca un estudiante por su número de cédula")
+      description = "Busca un estudiante por su número de cédula (admite formatos con o sin puntos y guión)")
   @ApiResponses({
       @ApiResponse(responseCode = "200", description = "Estudiante encontrado",
           content = @Content(schema = @Schema(implementation = EstudianteResponseDto.class))),

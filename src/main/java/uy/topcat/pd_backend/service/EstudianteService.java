@@ -21,6 +21,7 @@ import uy.topcat.pd_backend.repository.EstudianteRepository;
 import uy.topcat.pd_backend.repository.UsuarioRepository;
 import uy.topcat.pd_backend.repository.RolRepository;
 import uy.topcat.pd_backend.security.ControlAccesoSensible;
+import uy.topcat.pd_backend.validation.CedulaUruguaya;
 
 @Service
 @RequiredArgsConstructor
@@ -36,7 +37,8 @@ public class EstudianteService {
     @Transactional
     @Auditable(operacion = Operacion.ALTA, entidad = "Estudiante")
     public EstudianteResponseDto crear(EstudianteDto estudianteDto) {
-        if (estudianteRepository.existsByCedula(estudianteDto.getCedula())) {
+        String cedulaNormalizada = CedulaUruguaya.normalizar(estudianteDto.getCedula());
+        if (estudianteRepository.existsByCedula(cedulaNormalizada)) {
             throw new BusinessException("Ya existe un estudiante con esa cédula");
         }
 
@@ -45,6 +47,7 @@ public class EstudianteService {
         }
 
         Estudiante estudiante = estudianteMapper.toEntity(estudianteDto);
+        estudiante.setCedula(cedulaNormalizada);
         String encode = passwordEncoder.encode(estudianteDto.getPassword());
         estudiante.setPassword(encode);
         estudiante.setActivo(true);
@@ -63,7 +66,8 @@ public class EstudianteService {
 
     @PostFilter("@controlAccesoSensible.puedeVerEstudiante(filterObject)")
     public List<EstudianteResponseDto> buscar(String q) {
-        return aplicarAcceso(estudianteMapper.toResponseList(estudianteRepository.buscar(q)));
+        return aplicarAcceso(estudianteMapper.toResponseList(
+                estudianteRepository.buscar(CedulaUruguaya.normalizarParaBusqueda(q))));
     }
 
     @PreAuthorize("@controlAccesoSensible.puedeAccederAEstudiante(#id)")
@@ -76,7 +80,8 @@ public class EstudianteService {
 
     @PostAuthorize("@controlAccesoSensible.puedeVerEstudiante(returnObject)")
     public EstudianteResponseDto buscarPorCedula(String cedula) {
-        Estudiante estudiante = estudianteRepository.findByCedula(cedula)
+        String cedulaNormalizada = CedulaUruguaya.normalizarParaBusqueda(cedula);
+        Estudiante estudiante = estudianteRepository.findByCedula(cedulaNormalizada)
                 .orElseThrow(() -> new NotFoundException("Estudiante no encontrado"));
 
         return controlAccesoSensible.aplicar(estudianteMapper.toResponse(estudiante));

@@ -55,6 +55,8 @@ Los scripts de inicialización de la base de datos están organizados directamen
 *   **[db/10_rol_en_usuarios.sql](db/10_rol_en_usuarios.sql)**: El rol pasa a vivir en `usuarios` (en lugar de `estudiantes`).
 *   **[db/11_version_credenciales.sql](db/11_version_credenciales.sql)**: Versión persistente de credenciales para invalidar sesiones al cambiar contraseña (AUTH-02).
 *   **[db/12_roles_base_y_acceso.sql](db/12_roles_base_y_acceso.sql)**: Rol obligatorio y protección de roles del sistema (AUTH-05).
+*   **[db/13_tokens_revocados.sql](db/13_tokens_revocados.sql)**: Tabla e índice de revocaciones persistentes del logout (AUTH-04).
+*   **[db/14_normalizar_cedulas.sql](db/14_normalizar_cedulas.sql)**: Normalización idempotente de cédulas al formato canónico de solo dígitos (EST-04).
 *   **[db/97_demo_reset.sql](db/97_demo_reset.sql)** y **[db/99_demo_seed.sql](db/99_demo_seed.sql)**: Reset total y datos de demostración (actores con contraseña conocida `Cambiar123`).
 
 Docker ejecutará estos scripts de forma alfabética al inicializar el contenedor gracias al montaje configurado en tu `docker-compose.yml`:
@@ -262,6 +264,8 @@ Además, `ControlAccesoSensible` **enmascara los datos sensibles** del estudiant
 | PUT | `/api/estudiante/v1/{id}` | Modificación |
 | DELETE | `/api/estudiante/v1/{id}` | Baja lógica (`activo=false`) |
 | POST | `/api/estudiante/v1/{id}/instancias` | Crear instancia desde la ficha del estudiante |
+
+**Validación y normalización de cédula uruguaya (EST-04):** el alta exige de 6 a 8 dígitos sin puntos ni guión (con validación de dígito verificador y rechazo controlado con `400` y `fieldErrors` en `cedula`). En cambio, las búsquedas (`/buscar` y `/cedula/{cedula}`) normalizan entradas numéricas formateadas (por ejemplo `5.000.003-3` → `50000033`) para coincidir con el formato canónico de solo dígitos almacenado en la base. Para bases existentes, ejecutar la migración idempotente `db/14_normalizar_cedulas.sql` (`ON_ERROR_STOP=1`).
 
 ### Archivos Adjuntos (`/api/archivo/v1`) — RF09
 CRUD de archivos adjuntos a la ficha del estudiante (informes médicos y otros documentos).

@@ -64,15 +64,15 @@ INSERT INTO roles (nombre, activo) VALUES
 INSERT INTO usuarios (cedula, nombre, apellido, email, password, id_rol)
 SELECT v.cedula, v.nombre, v.apellido, v.email, 'changeit', r.id_rol
 FROM (VALUES
-  ('1.234.567-8', 'Juan',  'Pérez', 'juan.perez@example.com'),
-  ('4.567.890-1', 'María', 'Gómez', 'maria.gomez@example.com')
+  ('12345678', 'Juan',  'Pérez', 'juan.perez@example.com'),
+  ('45678901', 'María', 'Gómez', 'maria.gomez@example.com')
 ) AS v(cedula, nombre, apellido, email)
 CROSS JOIN roles r WHERE r.nombre = 'ESTUDIANTE';
 
 INSERT INTO estudiantes (id_estudiante, fecha_nacimiento)
-SELECT id_usuario, '2000-05-15'::date FROM usuarios WHERE cedula = '1.234.567-8'
+SELECT id_usuario, '2000-05-15'::date FROM usuarios WHERE cedula = '12345678'
 UNION ALL
-SELECT id_usuario, '2002-11-23'::date FROM usuarios WHERE cedula = '4.567.890-1';
+SELECT id_usuario, '2002-11-23'::date FROM usuarios WHERE cedula = '45678901';
 
 -- ----------------------------------------------------------------------
 -- 3) BASELINE: roles
@@ -129,19 +129,19 @@ INSERT INTO tipos_recordatorio (nombre) VALUES
 
 -- ADMIN
 INSERT INTO usuarios (cedula, nombre, apellido, email, password, activo, id_rol)
-SELECT '5.000.002-2','Ana','Admin','admin@example.com',
+SELECT '50000022','Ana','Admin','admin@example.com',
        '$2b$10$vhJ3MD5DReAzs9/QZXUH/OzelrGJ4sTVchyv6SQP.UqDf2m5BGxZ2', true, r.id_rol
 FROM roles r WHERE r.nombre='ADMIN';
 
 -- FUNCIONARIO
 INSERT INTO usuarios (cedula, nombre, apellido, email, password, activo, id_rol)
-SELECT '5.000.001-1','Fede','Funcionario','funcionario@example.com',
+SELECT '50000011','Fede','Funcionario','funcionario@example.com',
        '$2b$10$vhJ3MD5DReAzs9/QZXUH/OzelrGJ4sTVchyv6SQP.UqDf2m5BGxZ2', true, r.id_rol
 FROM roles r WHERE r.nombre='FUNCIONARIO';
 
 -- ESTUDIANTE = usuario con rol + ficha en estudiantes
 INSERT INTO usuarios (cedula, nombre, apellido, email, password, activo, id_rol)
-SELECT '5.000.003-3','Esteban','Estudiante','estudiante@example.com',
+SELECT '50000033','Esteban','Estudiante','estudiante@example.com',
        '$2b$10$vhJ3MD5DReAzs9/QZXUH/OzelrGJ4sTVchyv6SQP.UqDf2m5BGxZ2', true, r.id_rol
 FROM roles r WHERE r.nombre='ESTUDIANTE';
 INSERT INTO estudiantes (id_estudiante, fecha_nacimiento)

@@ -52,7 +52,7 @@ class EstudianteServiceTest {
 
     private EstudianteDto nuevoDto() {
         EstudianteDto dto = new EstudianteDto();
-        dto.setCedula("1.234.567-8");
+        dto.setCedula("12345672");
         dto.setEmail("ana@example.com");
         dto.setNombre("Ana");
         return dto;
@@ -66,9 +66,24 @@ class EstudianteServiceTest {
 
     @Test
     void crear_cedulaDuplicada_lanzaBusinessException() {
-        when(estudianteRepository.existsByCedula("1.234.567-8")).thenReturn(true);
+        when(estudianteRepository.existsByCedula("12345672")).thenReturn(true);
 
         assertThrows(BusinessException.class, () -> estudianteService.crear(nuevoDto()));
+        verify(estudianteRepository).existsByCedula("12345672");
+        verify(estudianteRepository, never()).save(any());
+    }
+
+    @Test
+    void crear_cedulaFormateadaOInvalida_lanzaBusinessExceptionSinPersistir() {
+        EstudianteDto conFormato = nuevoDto();
+        conFormato.setCedula("1.234.567-2");
+        assertThrows(BusinessException.class, () -> estudianteService.crear(conFormato));
+
+        EstudianteDto dvInvalido = nuevoDto();
+        dvInvalido.setCedula("12345678");
+        assertThrows(BusinessException.class, () -> estudianteService.crear(dvInvalido));
+
+        verify(estudianteRepository, never()).existsByCedula(any());
         verify(estudianteRepository, never()).save(any());
     }
 
@@ -101,8 +116,10 @@ class EstudianteServiceTest {
         EstudianteResponseDto resultado = estudianteService.crear(dto);
 
         assertSame(response, resultado);
+        assertEquals("12345672", entidad.getCedula(), "la cédula debe guardarse normalizada");
         assertTrue(entidad.getActivo(), "el estudiante nuevo debe quedar activo");
         assertSame(rol, entidad.getRol(), "El rol debe persistirse explícitamente");
+        verify(estudianteRepository).existsByCedula("12345672");
         verify(estudianteRepository).save(entidad);
     }
 
@@ -142,10 +159,25 @@ class EstudianteServiceTest {
     }
 
     @Test
+    void buscarPorCedula_normalizaAntesDeConsultar() {
+        Estudiante entidad = new Estudiante();
+        EstudianteResponseDto response = new EstudianteResponseDto();
+        when(estudianteRepository.findByCedula("50000033")).thenReturn(Optional.of(entidad));
+        when(estudianteMapper.toResponse(entidad)).thenReturn(response);
+        aplicarDevuelveElMismo();
+
+        EstudianteResponseDto resultado = estudianteService.buscarPorCedula("5.000.003-3");
+
+        assertSame(response, resultado);
+        verify(estudianteRepository).findByCedula("50000033");
+    }
+
+    @Test
     void buscarPorCedula_inexistente_lanzaNotFound() {
-        when(estudianteRepository.findByCedula("0.000.000-0")).thenReturn(Optional.empty());
+        when(estudianteRepository.findByCedula("00000000")).thenReturn(Optional.empty());
 
         assertThrows(NotFoundException.class, () -> estudianteService.buscarPorCedula("0.000.000-0"));
+        verify(estudianteRepository).findByCedula("00000000");
     }
 
     @Test
@@ -263,6 +295,21 @@ class EstudianteServiceTest {
         List<EstudianteResponseDto> resultado = estudianteService.buscar("ana");
 
         assertSame(responses, resultado);
+        verify(estudianteRepository).buscar("ana");
         verify(controlAccesoSensible).aplicar(any(EstudianteResponseDto.class));
+    }
+
+    @Test
+    void buscar_conCedulaFormateada_consultaSoloDigitos() {
+        List<Estudiante> entidades = List.of(new Estudiante());
+        List<EstudianteResponseDto> responses = List.of(new EstudianteResponseDto());
+
+        when(estudianteRepository.buscar("50000033")).thenReturn(entidades);
+        when(estudianteMapper.toResponseList(entidades)).thenReturn(responses);
+
+        List<EstudianteResponseDto> resultado = estudianteService.buscar("5.000.003-3");
+
+        assertSame(responses, resultado);
+        verify(estudianteRepository).buscar("50000033");
     }
 }
