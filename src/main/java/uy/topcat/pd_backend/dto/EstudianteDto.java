@@ -42,9 +42,11 @@ public class EstudianteDto implements Serializable {
   @NotBlank(message = "El email es obligatorio.")
   private String email;
 
-  @Schema(description = "Cédula de identidad (6-8 dígitos)", example = "12345678")
+  @Schema(
+      description = "Cédula de identidad uruguaya (6 a 8 dígitos, solo números sin puntos ni guión)",
+      example = "12345672")
   @NotBlank(message = "La cédula es obligatoria.")
-  @Size(min = 6, max = 8, message = "La cédula debe tener entre 6 y 8 dígitos")
+  @Size(min = 6, max = 8, message = "La cédula debe tener entre 6 y 8 dígitos.")
   @ValidCI
   private String cedula;
 

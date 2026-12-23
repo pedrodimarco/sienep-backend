@@ -16,7 +16,7 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
-@Schema(description = "Datos para actualizar un estudiante existente")
+@Schema(description = "Datos para actualizar un estudiante existente sin modificar su contraseña")
 public class EstudianteUpdateDto {
 
   @Schema(description = "Nombre del estudiante", example = "Juan")
@@ -35,11 +35,6 @@ public class EstudianteUpdateDto {
   @Email(message = "Email inválido")
   @NotBlank(message = "El email es obligatorio")
   private String email;
-
-  @Schema(description = "Nueva contraseña (8-20 caracteres)", example = "nuevaContra1")
-  @NotBlank(message = "La contraseña es obligatoria")
-  @Size(min = 8, max = 20, message = "La contraseña debe tener entre 8 y 20 caracteres")
-  private String password;
 
   @Schema(description = "Fecha de nacimiento (dd/MM/yyyy)", example = "15/03/2000")
   @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "dd/MM/yyyy")

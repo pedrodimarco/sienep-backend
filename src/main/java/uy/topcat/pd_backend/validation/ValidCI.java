@@ -8,7 +8,7 @@ import java.lang.annotation.*;
 @Constraint(validatedBy = CiValidation.class)
 public @interface ValidCI {
 
-        String message() default "La cédula no es válida";
+        String message() default "La cédula no es válida.";
 
         Class<?>[] groups() default {};
 

@@ -24,5 +24,6 @@ public interface EstudianteMapper {
   List<EstudianteResponseDto> toResponseList(List<Estudiante> estudiantes);
 
   @Mapping(target = "password", ignore = true)
+  @Mapping(target = "versionCredenciales", ignore = true)
   void updateEntity(EstudianteUpdateDto dto, @MappingTarget Estudiante estudiante);
 }
