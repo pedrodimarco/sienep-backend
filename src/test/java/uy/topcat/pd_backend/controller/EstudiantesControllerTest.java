@@ -15,6 +15,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import uy.topcat.pd_backend.dto.EstudianteDto;
 import uy.topcat.pd_backend.dto.EstudianteResponseDto;
+import uy.topcat.pd_backend.dto.EstudianteUpdateDto;
 import uy.topcat.pd_backend.exception.GlobalExceptionHandler;
 import uy.topcat.pd_backend.service.EstudianteService;
 import uy.topcat.pd_backend.service.InstanciaService;
@@ -23,6 +24,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -155,6 +157,46 @@ class EstudiantesControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.fieldErrors[?(@.field == 'cedula')]").exists());
+    }
+
+    @Test
+    void actualizarEstudiante_sinPassword_200() throws Exception {
+        EstudianteUpdateDto request = new EstudianteUpdateDto();
+        request.setNombre("Juan");
+        request.setApellido("Perez");
+        request.setEmail("juan.actualizado@test.com");
+        request.setFechaNacimiento(LocalDate.of(2000, 1, 1));
+
+        EstudianteResponseDto response = new EstudianteResponseDto();
+        response.setId(1L);
+        response.setNombre("Juan");
+        response.setApellido("Perez");
+        response.setEmail("juan.actualizado@test.com");
+
+        when(estudianteService.actualizar(eq(1L), any(EstudianteUpdateDto.class))).thenReturn(response);
+
+        mockMvc.perform(put("/api/estudiante/v1/1")
+                        .contentType("application/json")
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(1L))
+                .andExpect(jsonPath("$.email").value("juan.actualizado@test.com"));
+    }
+
+    @Test
+    void actualizarEstudiante_emailInvalido_400() throws Exception {
+        EstudianteUpdateDto request = new EstudianteUpdateDto();
+        request.setNombre("Juan");
+        request.setApellido("Perez");
+        request.setEmail("no-es-un-email");
+        request.setFechaNacimiento(LocalDate.of(2000, 1, 1));
+
+        mockMvc.perform(put("/api/estudiante/v1/1")
+                        .contentType("application/json")
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'email')]").exists());
     }
 
     @Test

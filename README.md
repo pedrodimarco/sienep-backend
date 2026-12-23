@@ -178,7 +178,7 @@ La nueva contraseña debe tener entre 8 y 20 caracteres y ser distinta de la act
 
 **AUTH-02:** cada JWT incluye `userId` y `credentialVersion`. En cada petición se comparan con la cuenta activa cargada de PostgreSQL. El cambio de contraseña incrementa `usuarios.version_credenciales` en la misma transacción que guarda el hash; todos los tokens anteriores, incluido el usado para cambiarla, pasan a responder **401** en rutas protegidas. Es necesario iniciar sesión nuevamente. Las sesiones de otras cuentas siguen vigentes.
 
-La edición administrativa de estudiantes también incrementa la versión al guardar su contraseña. Las modificaciones de cuentas se serializan con un bloqueo de la fila de usuario para evitar actualizaciones concurrentes que restauren una versión o contraseña anterior. La versión se conserva al reiniciar el backend. El logout individual usa las revocaciones persistentes de AUTH-04.
+La edición de datos del estudiante (`PUT /api/estudiante/v1/{id}`) no modifica la contraseña ni incrementa `version_credenciales` (EST-03); el cambio de credenciales se realiza únicamente mediante `PUT /api/auth/v1/password`. Las modificaciones de cuentas se serializan con un bloqueo de la fila de usuario para evitar actualizaciones concurrentes que restauren una versión o contraseña anterior. La versión se conserva al reiniciar el backend. El logout individual usa las revocaciones persistentes de AUTH-04.
 
 ### Migración de credenciales para bases existentes
 
@@ -261,7 +261,7 @@ Además, `ControlAccesoSensible` **enmascara los datos sensibles** del estudiant
 | GET | `/api/estudiante/v1/{id}` | Buscar por id |
 | GET | `/api/estudiante/v1/cedula/{cedula}` | Buscar por cédula |
 | POST | `/api/estudiante/v1` | Alta (con cifrado BCrypt de la contraseña) |
-| PUT | `/api/estudiante/v1/{id}` | Modificación |
+| PUT | `/api/estudiante/v1/{id}` | Modificación de datos del perfil (sin alterar contraseña ni invalidar sesiones, EST-03) |
 | DELETE | `/api/estudiante/v1/{id}` | Baja lógica (`activo=false`) |
 | POST | `/api/estudiante/v1/{id}/instancias` | Crear instancia desde la ficha del estudiante |
 
@@ -367,7 +367,7 @@ SIENEP_INTEGRATION_JDBC_URL='jdbc:postgresql://localhost:5432/base_de_pruebas?cu
   ./mvnw -Dtest=CredentialVersionIntegrationTest test
 ```
 
-Opcionalmente configurar `SIENEP_INTEGRATION_DB_USER` y `SIENEP_INTEGRATION_DB_PASSWORD` (por defecto, los valores de Docker del proyecto). Sin `SIENEP_INTEGRATION_JDBC_URL`, esta prueba se omite. Crea cuentas ficticias propias y las elimina al finalizar; arranca el backend en un puerto local libre, prueba sesiones simultáneas y cambios concurrentes, lo reinicia y verifica la persistencia. También comprueba la edición administrativa de contraseñas y la re-ejecución de la migración.
+Opcionalmente configurar `SIENEP_INTEGRATION_DB_USER` y `SIENEP_INTEGRATION_DB_PASSWORD` (por defecto, los valores de Docker del proyecto). Sin `SIENEP_INTEGRATION_JDBC_URL`, esta prueba se omite. Crea cuentas ficticias propias y las elimina al finalizar; arranca el backend en un puerto local libre, prueba sesiones simultáneas y cambios concurrentes, lo reinicia y verifica la persistencia. También comprueba que la edición ordinaria de perfil conserva hash, `version_credenciales` y sesiones vigentes (EST-03), y la re-ejecución de la migración.
 
 Para verificar AUTH-03 por HTTP y consultar los registros persistidos con conexiones JDBC independientes:
 

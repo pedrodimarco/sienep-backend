@@ -76,7 +76,8 @@ public class EstudiantesController {
   }
 
   @Operation(summary = "Actualizar estudiante",
-      description = "Actualiza los datos de un estudiante existente")
+      description = "Actualiza los datos de un estudiante existente sin modificar su contraseña ni invalidar sus sesiones. "
+          + "El cambio de credenciales corresponde a PUT /api/auth/v1/password.")
   @ApiResponses({
       @ApiResponse(responseCode = "200", description = "Estudiante actualizado",
           content = @Content(schema = @Schema(implementation = EstudianteResponseDto.class))),

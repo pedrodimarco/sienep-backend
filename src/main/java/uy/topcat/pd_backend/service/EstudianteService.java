@@ -100,7 +100,6 @@ public class EstudianteService {
         }
 
         estudianteMapper.updateEntity(estudianteUpdateDto, estudiante);
-        estudiante.cambiarPasswordHash(passwordEncoder.encode(estudianteUpdateDto.getPassword()));
 
         return controlAccesoSensible.aplicar(estudianteMapper.toResponse(estudianteRepository.save(estudiante)));
     }

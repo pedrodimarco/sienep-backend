@@ -218,26 +218,44 @@ class EstudianteServiceTest {
     }
 
     @Test
-    void actualizar_cifraLaPasswordAntesDeGuardar() {
+    void actualizar_preservaPasswordYVersionCredenciales() {
         Estudiante entidad = new Estudiante();
+        entidad.setNombre("Ana");
+        entidad.setApellido("Pérez");
         entidad.setEmail("ana@example.com");
+        entidad.setPassword("$2a$hashExistente");
+        entidad.setVersionCredenciales(3L);
 
         EstudianteUpdateDto dto = new EstudianteUpdateDto();
-        dto.setEmail("ana@example.com");
-        dto.setPassword("NuevaClave1");
+        dto.setNombre("Ana María");
+        dto.setApellido("Gómez");
+        dto.setEmail("ana.gomez@example.com");
 
         when(estudianteRepository.findById(1L)).thenReturn(Optional.of(entidad));
+        when(estudianteRepository.existsByEmail("ana.gomez@example.com")).thenReturn(false);
         when(estudianteRepository.save(entidad)).thenReturn(entidad);
         when(estudianteMapper.toResponse(entidad)).thenReturn(new EstudianteResponseDto());
-        when(passwordEncoder.encode("NuevaClave1")).thenReturn("$2a$hashSimulado");
+        doAnswer(inv -> {
+            EstudianteUpdateDto source = inv.getArgument(0);
+            Estudiante target = inv.getArgument(1);
+            target.setNombre(source.getNombre());
+            target.setApellido(source.getApellido());
+            target.setEmail(source.getEmail());
+            return null;
+        }).when(estudianteMapper).updateEntity(dto, entidad);
         aplicarDevuelveElMismo();
 
         estudianteService.actualizar(1L, dto);
 
-        assertEquals("$2a$hashSimulado", entidad.getPassword(),
-                "la password debe guardarse cifrada, nunca en texto plano");
-        verify(passwordEncoder).encode("NuevaClave1");
-        assertEquals(1L, entidad.getVersionCredenciales(), "el cambio invalida sesiones anteriores");
+        assertEquals("Ana María", entidad.getNombre());
+        assertEquals("Gómez", entidad.getApellido());
+        assertEquals("ana.gomez@example.com", entidad.getEmail());
+        assertEquals("$2a$hashExistente", entidad.getPassword(),
+                "la edición ordinaria no debe modificar el hash de contraseña");
+        assertEquals(3L, entidad.getVersionCredenciales(),
+                "la edición ordinaria no debe invalidar sesiones existentes");
+        verify(usuarioRepository).bloquearPorId(1L);
+        verifyNoInteractions(passwordEncoder);
     }
 
     @Test

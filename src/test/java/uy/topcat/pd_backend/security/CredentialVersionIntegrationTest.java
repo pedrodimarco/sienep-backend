@@ -118,13 +118,16 @@ class CredentialVersionIntegrationTest {
                 assertEquals(200, access(base, login(base, admin, activePassword)));
                 assertEquals(200, access(base, studentSession));
 
-                var reset = send(base, "PUT", "/api/estudiante/v1/" + student.id(), activeSession,
-                        Map.of("nombre", "Prueba", "apellido", "Auth", "email", student.email(),
-                                "password", "Restablecida123", "fechaNacimiento", "01/01/2000"));
-                assertEquals(200, reset.statusCode(), "La edición administrativa usa la misma invalidación");
-                assertEquals(1, credentials(student).version());
-                assertEquals(401, access(base, studentSession));
-                assertEquals(200, access(base, login(base, student, "Restablecida123")));
+                Credentials studentBeforeEdit = credentials(student);
+                var profileUpdate = send(base, "PUT", "/api/estudiante/v1/" + student.id(), activeSession,
+                        Map.of("nombre", "PruebaEditada", "apellido", "Perfil", "email", student.email(),
+                                "fechaNacimiento", "01/01/2000"));
+                assertEquals(200, profileUpdate.statusCode(), "La edición de perfil no exige contraseña");
+                Credentials studentAfterEdit = credentials(student);
+                assertEquals(0L, studentAfterEdit.version(), "La edición ordinaria no incrementa version_credenciales");
+                assertEquals(studentBeforeEdit.hash(), studentAfterEdit.hash(), "La edición ordinaria conserva el hash");
+                assertEquals(200, access(base, studentSession), "La sesión existente del estudiante sigue vigente");
+                assertEquals(200, access(base, login(base, student, OLD)), "La contraseña actual sigue funcionando");
                 assertEquals(200, access(base, activeSession));
             }
         } finally {
